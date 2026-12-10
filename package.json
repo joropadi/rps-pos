@@ -1,0 +1,11 @@
+{
+  "name": "rps-pos",
+  "private": true,
+  "description": "POS de parqueo y facturación DTE para Republic Parking System",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": { "node": ">=20" }
+}
