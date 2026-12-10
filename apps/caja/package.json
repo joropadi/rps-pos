@@ -1,0 +1,26 @@
+{
+  "name": "@rps/caja",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App de caja local de RPS: cobra sin internet y sincroniza con la API central",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --disable-warning=ExperimentalWarning dist/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@rps/tarifas": "0.1.0",
+    "express": "5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.0",
+    "@types/node": "22.10.2",
+    "@types/supertest": "6.0.2",
+    "supertest": "7.0.0",
+    "typescript": "5.6.3",
+    "vitest": "2.1.8"
+  },
+  "engines": { "node": ">=22.13" }
+}

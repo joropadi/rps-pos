@@ -5,7 +5,9 @@ WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY packages/tarifas/package.json packages/tarifas/
 COPY apps/central/package.json apps/central/
-RUN npm ci
+COPY apps/caja/package.json apps/caja/
+COPY apps/panel/package.json apps/panel/
+RUN npm ci --workspace @rps/central --workspace @rps/tarifas --include-workspace-root
 COPY packages/tarifas packages/tarifas
 COPY apps/central apps/central
 RUN npm run build -w @rps/tarifas && npm run build -w @rps/central \

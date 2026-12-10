@@ -29,8 +29,17 @@ export interface RespuestaDte {
 /** El motor o Hacienda no respondieron: la caja debe emitir en contingencia. */
 export class MotorDteNoDisponible extends Error {}
 
+/** DTE emitido por la caja sin conexión, con número de control y código ya asignados. */
+export interface DteContingencia {
+  numeroControl: string;
+  codigoGeneracion: string;
+  solicitud: SolicitudDte;
+}
+
 export abstract class MotorDte {
   abstract emitir(solicitud: SolicitudDte): Promise<RespuestaDte>;
+  /** Transmite a Hacienda un lote de DTE emitidos en contingencia (evento + lote, máximo 100). */
+  abstract transmitirContingencia(lote: DteContingencia[]): Promise<{ codigoGeneracion: string; sello: string }[]>;
 }
 
 /** Simulador para desarrollo y pruebas mientras no hay ambiente de pruebas del motor real. */
@@ -50,6 +59,14 @@ export class MotorDteSimulado extends MotorDte {
       sello: `${new Date().getFullYear()}${randomBytes(18).toString('hex').toUpperCase()}`,
     };
   }
+
+  async transmitirContingencia(lote: DteContingencia[]) {
+    if (this.fallar) throw new MotorDteNoDisponible('Simulador: Hacienda sin respuesta');
+    return lote.map((d) => ({
+      codigoGeneracion: d.codigoGeneracion,
+      sello: `${new Date().getFullYear()}${randomBytes(18).toString('hex').toUpperCase()}`,
+    }));
+  }
 }
 
 /**
@@ -65,22 +82,31 @@ export class MotorDteHttp extends MotorDte {
     super();
   }
 
+  async transmitirContingencia(lote: DteContingencia[]) {
+    const r = await this.post<{ resultados: { codigoGeneracion: string; sello: string }[] }>('/dte/contingencia', { lote });
+    return r.resultados ?? [];
+  }
+
   async emitir(s: SolicitudDte): Promise<RespuestaDte> {
+    const body = await this.post<Partial<RespuestaDte>>('/dte/emitir', s);
+    if (!body.numeroControl || !body.codigoGeneracion || !body.sello) {
+      throw new MotorDteNoDisponible('Respuesta del motor DTE incompleta');
+    }
+    return body as RespuestaDte;
+  }
+
+  private async post<T>(ruta: string, cuerpo: unknown): Promise<T> {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
     try {
-      const r = await fetch(`${this.url.replace(/\/$/, '')}/dte/emitir`, {
+      const r = await fetch(`${this.url.replace(/\/$/, '')}${ruta}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
-        body: JSON.stringify(s),
+        body: JSON.stringify(cuerpo),
         signal: ctrl.signal,
       });
       if (!r.ok) throw new MotorDteNoDisponible(`Motor DTE respondió ${r.status}`);
-      const body = (await r.json()) as Partial<RespuestaDte>;
-      if (!body.numeroControl || !body.codigoGeneracion || !body.sello) {
-        throw new MotorDteNoDisponible('Respuesta del motor DTE incompleta');
-      }
-      return body as RespuestaDte;
+      return (await r.json()) as T;
     } catch (e) {
       if (e instanceof MotorDteNoDisponible) throw e;
       throw new MotorDteNoDisponible(e instanceof Error ? e.message : 'Error de conexión con el motor DTE');

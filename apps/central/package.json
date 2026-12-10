@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev:memoria": "npm run build && node scripts/dev-memoria.js"
   },
   "dependencies": {
     "@nestjs/common": "11.1.6",
@@ -36,7 +37,11 @@
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "node",
-    "roots": ["<rootDir>/test"],
-    "moduleNameMapper": { "^@rps/tarifas$": "<rootDir>/../../packages/tarifas/src/index.ts" }
+    "roots": [
+      "<rootDir>/test"
+    ],
+    "moduleNameMapper": {
+      "^@rps/tarifas$": "<rootDir>/../../packages/tarifas/src/index.ts"
+    }
   }
 }

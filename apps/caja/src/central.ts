@@ -1,0 +1,83 @@
+/** Cliente de la API central. La caja sigue operando cuando esta no responde. */
+
+export interface VentaParaCentral {
+  id: string;
+  boleto: string;
+  placa: string;
+  tipo: string;
+  entrada: string;
+  salida: string;
+  boletoPerdido: boolean;
+  total: number;
+  formaPago: 'efectivo' | 'tarjeta' | 'transferencia';
+  cajero: string;
+  dte?: { numeroControl: string; codigoGeneracion: string; sello: string | null; estado: 'sellado' | 'contingencia' };
+}
+
+export interface DteEmitido {
+  numeroControl: string;
+  codigoGeneracion: string;
+  sello: string;
+}
+
+export interface ContingenciaTransmitida {
+  ventaId: string;
+  sello: string;
+}
+
+/** La central o Hacienda no respondieron: la caja emite en contingencia. */
+export class SinConexion extends Error {}
+
+export interface ClienteCentral {
+  emitirDte(venta: VentaParaCentral): Promise<DteEmitido>;
+  sincronizar(ventas: VentaParaCentral[]): Promise<{ nuevas: number; duplicadas: number }>;
+  transmitirContingencia(ventas: VentaParaCentral[]): Promise<ContingenciaTransmitida[]>;
+  catalogos(): Promise<unknown>;
+}
+
+export class ClienteCentralHttp implements ClienteCentral {
+  constructor(
+    private readonly url: string,
+    private readonly cajaId: string,
+    private readonly clave: string,
+    private readonly timeoutMs = 6000,
+  ) {}
+
+  private async llamar<T>(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unknown): Promise<T> {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    try {
+      const r = await fetch(`${this.url.replace(/\/$/, '')}/api/v1${ruta}`, {
+        method: metodo,
+        headers: { 'content-type': 'application/json', 'x-caja-id': this.cajaId, 'x-caja-key': this.clave },
+        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+        signal: ctrl.signal,
+      });
+      if (r.status === 503 || r.status >= 500) throw new SinConexion(`Central respondió ${r.status}`);
+      if (!r.ok) throw new Error(`Central rechazó la solicitud (${r.status}): ${await r.text()}`);
+      return (await r.json()) as T;
+    } catch (e) {
+      if (e instanceof SinConexion || (e instanceof Error && e.message.startsWith('Central rechazó'))) throw e;
+      throw new SinConexion(e instanceof Error ? e.message : 'Sin conexión con la central');
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  emitirDte(venta: VentaParaCentral) {
+    return this.llamar<DteEmitido>('POST', '/dte/consumidor-final', venta);
+  }
+
+  sincronizar(ventas: VentaParaCentral[]) {
+    return this.llamar<{ nuevas: number; duplicadas: number }>('POST', '/sync/ventas', { ventas });
+  }
+
+  async transmitirContingencia(ventas: VentaParaCentral[]) {
+    const r = await this.llamar<{ transmitidas: ContingenciaTransmitida[] }>('POST', '/dte/contingencia', { ventas });
+    return r.transmitidas;
+  }
+
+  catalogos() {
+    return this.llamar<unknown>('GET', '/catalogos');
+  }
+}

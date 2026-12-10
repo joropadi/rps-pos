@@ -113,6 +113,26 @@ describe('API central', () => {
     });
   });
 
+  describe('DTE en contingencia', () => {
+    const enContingencia = () =>
+      venta({ dte: { numeroControl: 'DTE-01-S002P001-900000000000001', codigoGeneracion: randomUUID().toUpperCase(), sello: null, estado: 'contingencia' } });
+
+    it('transmite los DTE emitidos sin conexión y devuelve su sello', async () => {
+      const v = enContingencia();
+      const r = await request(app.getHttpServer()).post('/api/v1/dte/contingencia').set(CAJA_OCTAVA).send({ ventas: [v] }).expect(200);
+      expect(r.body.transmitidas).toEqual([{ ventaId: v.id, sello: expect.stringMatching(/^2026[0-9A-F]{36}$/) }]);
+    });
+
+    it('devuelve 503 si Hacienda sigue sin responder', async () => {
+      motor.fallar = true;
+      await request(app.getHttpServer()).post('/api/v1/dte/contingencia').set(CAJA_OCTAVA).send({ ventas: [enContingencia()] }).expect(503);
+    });
+
+    it('rechaza ventas sin DTE de contingencia', async () => {
+      await request(app.getHttpServer()).post('/api/v1/dte/contingencia').set(CAJA_OCTAVA).send({ ventas: [venta()] }).expect(400);
+    });
+  });
+
   it('entrega a la caja los catálogos de su parqueo', async () => {
     const r = await request(app.getHttpServer()).get('/api/v1/catalogos').set(CAJA_CRUZ).expect(200);
     expect(r.body.parqueo.id).toBe('cruzroja');

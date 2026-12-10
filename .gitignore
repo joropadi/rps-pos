@@ -6,3 +6,9 @@ coverage/
 *.log
 .DS_Store
 !.env.example
+.next/
+*.tsbuildinfo
+*.sqlite
+*.sqlite-*
+impresiones.txt
+respaldos/
