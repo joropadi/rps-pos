@@ -10,7 +10,8 @@ Cubre los parqueos La Octava y Cruz Roja: boleto con QR a la entrada, cobro con 
 | --- | --- | --- |
 | `packages/tarifas` | Motor de tarifas y lectura de placas, en TypeScript, sin dependencias. Corre dentro de la caja, también sin internet. | Listo, con pruebas |
 | `apps/caja` | App de caja local con base embebida y sincronización | Pendiente |
-| `apps/central` | API central y panel web en AWS | Pendiente: depende del lenguaje del motor DTE v2 |
+| `apps/central` | API central en NestJS: sincronización de cajas, DTE en tiempo real, catálogos y reportes | Primera versión, con pruebas y motor DTE simulado |
+| `apps/panel` | Panel web en Next.js para administración y reportes | Pendiente |
 | `infra` | Terraform para AWS (ECS Fargate, RDS PostgreSQL, S3, Secrets Manager, CloudWatch) | Pendiente: depende de la cuenta AWS |
 | `docs` | Arquitectura y decisiones pendientes | En curso |
 
@@ -23,6 +24,25 @@ npm run typecheck # verificación de tipos
 ```
 
 Requiere Node.js 20 o superior.
+
+## API central
+
+```bash
+cp apps/central/.env.example apps/central/.env   # ajustar valores
+docker compose -f apps/central/docker-compose.yml up --build
+```
+
+Todas las rutas van bajo `/api/v1`.
+
+| Ruta | Quién la usa | Qué hace |
+| --- | --- | --- |
+| `GET /salud` | Balanceador de AWS | Estado del servicio y la base de datos |
+| `GET /catalogos` | Caja | Parqueo, tarifas vigentes y clases de placa para operar sin internet |
+| `POST /dte/consumidor-final` | Caja | Registra la venta y emite el DTE; si Hacienda no responde devuelve 503 con `contingencia: true` |
+| `POST /sync/ventas` | Caja | Sube lotes de hasta 500 ventas; reenviar no duplica. Marca como observadas las ventas cuyo total no coincide con el motor de tarifas |
+| `GET /reportes/ventas-diarias` | Administración | Ventas por día, cada parqueo por separado |
+
+Las cajas se autentican con `x-caja-id` y `x-caja-key`; los reportes con `x-admin-key` mientras se construye el panel con usuarios. El motor DTE real se activa con `DTE_MODO=http` cuando TDW entregue la documentación de su API.
 
 ## Motor de tarifas
 

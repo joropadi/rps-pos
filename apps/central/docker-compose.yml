@@ -1,0 +1,21 @@
+# Entorno local: PostgreSQL + API central con el motor DTE simulado.
+#   docker compose -f apps/central/docker-compose.yml up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rps
+      POSTGRES_PASSWORD: rps
+      POSTGRES_DB: rps
+    ports: ["5432:5432"]
+  central:
+    build:
+      context: ../..
+      dockerfile: apps/central/Dockerfile
+    environment:
+      DATABASE_URL: postgres://rps:rps@db:5432/rps
+      ADMIN_API_KEY: local-admin
+      CAJAS: octava-1:octava:local-octava;cruzroja-1:cruzroja:local-cruz
+      DTE_MODO: simulado
+    ports: ["3000:3000"]
+    depends_on: [db]

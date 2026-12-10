@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+const isoConZona = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/, 'Fecha ISO con zona horaria');
+
+const dinero = z.number().nonnegative().max(100000).multipleOf(0.01);
+
+export const VentaSchema = z
+  .object({
+    id: z.string().uuid(),
+    boleto: z.string().min(1).max(40),
+    placa: z.string().min(1).max(12),
+    tipo: z.enum(['moto', 'liviano', 'camion_pequeno', 'camion_grande']),
+    entrada: isoConZona,
+    salida: isoConZona,
+    boletoPerdido: z.boolean().default(false),
+    total: dinero,
+    formaPago: z.enum(['efectivo', 'tarjeta', 'transferencia']).default('efectivo'),
+    cajero: z.string().min(1).max(80),
+    dte: z
+      .object({
+        numeroControl: z.string().min(1).max(40),
+        codigoGeneracion: z.string().uuid(),
+        sello: z.string().max(60).nullable(),
+        estado: z.enum(['sellado', 'contingencia']),
+      })
+      .optional(),
+  })
+  .refine((v) => Date.parse(v.salida) >= Date.parse(v.entrada), { message: 'La salida es anterior a la entrada', path: ['salida'] });
+
+export const LoteVentasSchema = z.object({
+  ventas: z.array(VentaSchema).min(1).max(500),
+});
+
+export type Venta = z.infer<typeof VentaSchema>;
+export type LoteVentas = z.infer<typeof LoteVentasSchema>;

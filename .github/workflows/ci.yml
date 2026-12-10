@@ -20,3 +20,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+      - name: Construir imagen de la API central
+        run: docker build -f apps/central/Dockerfile -t rps-central .
