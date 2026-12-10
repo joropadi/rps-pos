@@ -2,71 +2,92 @@
 
 Sistema POS de parqueo y facturación electrónica DTE para Republic Parking System de Centro América, S.A. de C.V. (Grupo Altamirano). Cotización RPS-COT-2026-001, Alcance B.
 
-Cubre los parqueos La Octava y Cruz Roja: boleto con QR a la entrada, cobro con DTE a la salida, contingencia cuando Hacienda no responde, cierre de caja por turno, facturación detallada en oficina y reportes por parqueo.
+Cubre los parqueos La Octava y Cruz Roja: boleto con QR a la entrada, cobro con DTE a la salida, contingencia cuando Hacienda no responde, cierre de caja por turno, reportes por parqueo y respaldos.
 
-## Estructura
+## Piezas
 
-| Carpeta | Contenido | Estado |
+| Carpeta | Qué es | Dónde corre |
 | --- | --- | --- |
-| `packages/tarifas` | Motor de tarifas y lectura de placas, en TypeScript, sin dependencias. Corre dentro de la caja, también sin internet. | Listo, con pruebas |
-| `apps/caja` | App de caja local con base embebida y sincronización | Pendiente |
-| `apps/central` | API central en NestJS: sincronización de cajas, DTE en tiempo real, catálogos y reportes | Primera versión, con pruebas y motor DTE simulado |
-| `apps/panel` | Panel web en Next.js para administración y reportes | Pendiente |
-| `infra` | Terraform para AWS (ECS Fargate, RDS PostgreSQL, S3, Secrets Manager, CloudWatch) | Pendiente: depende de la cuenta AWS |
-| `docs` | Arquitectura y decisiones pendientes | En curso |
+| `packages/tarifas` | Motor de tarifas y lectura de placas en TypeScript, sin dependencias | Dentro de la caja y de la central |
+| `apps/caja` | App de caja: servidor local con SQLite y pantalla del cajero. Cobra sin internet | PC de caja de cada parqueo |
+| `apps/central` | API central en NestJS: sincronización, DTE, catálogos y reportes | AWS ECS Fargate + RDS PostgreSQL |
+| `apps/panel` | Panel web en Next.js: reportes por parqueo y estado del sistema | AWS ECS Fargate |
+| `docs` | Decisiones pendientes | — |
+
+```
+Cámaras IA ─┐                          ┌─> Motor DTE v2 del grupo ─> Hacienda
+Impresora ──┼─ Caja local (SQLite) ──> API central (NestJS + PostgreSQL)
+Lector QR ──┘   cobra sin internet     └─> Panel web (Next.js)
+```
 
 ## Comandos
 
 ```bash
 npm install
-npm test          # pruebas de todos los paquetes
-npm run typecheck # verificación de tipos
+npm test           # 102 pruebas de todo el repositorio
+npm run typecheck
+npm run build
 ```
 
-Requiere Node.js 20 o superior.
+Requiere Node.js 22.13 o superior (la caja usa el SQLite integrado de Node).
 
-## API central
+## Probar todo en una computadora, sin Docker
 
 ```bash
-cp apps/central/.env.example apps/central/.env   # ajustar valores
-docker compose -f apps/central/docker-compose.yml up --build
+npm install && npm run build
+
+# 1. API central con base en memoria y motor DTE simulado (puerto 3000)
+cd apps/central && node scripts/dev-memoria.js
+
+# 2. Caja de La Octava (puerto 8080), en otra terminal
+cd apps/caja && PARQUEO=octava CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=octava-1 \
+  CAJA_CLAVE=local-octava SECRETO_QR=demo PIN_ADMIN=4321 TOKEN_CAMARA=demo \
+  IMPRESORA=archivo:./impresiones.txt npm start
+
+# 3. Panel (puerto 3001), en otra terminal
+cd apps/panel && cp -r public .next/standalone/apps/panel/ && cp -r .next/static .next/standalone/apps/panel/.next/
+PANEL_USUARIOS="admin:$(npm run -s hash-clave -- 'Clave-Demo-2026')" \
+  SESION_SECRETO=$(openssl rand -hex 32) CENTRAL_URL=http://127.0.0.1:3000 \
+  CENTRAL_ADMIN_KEY=local-admin PORT=3001 npm start
 ```
+
+Abrir http://127.0.0.1:8080 para la caja y http://127.0.0.1:3001 para el panel (usuario `admin`, clave `Clave-Demo-2026`).
+
+## Caja local (`apps/caja`)
+
+- Base SQLite en la PC de caja: turnos, boletos, ventas y bitácora. Cada cobro se guarda primero en local.
+- Boleto con número correlativo que se reinicia cada año y QR firmado con HMAC; un QR alterado o de otra caja se rechaza.
+- El tipo de vehículo se asigna por la placa; camiones, placas oficiales, diplomáticas y lecturas dudosas piden confirmación.
+- Al cobrar pide el DTE a la central. Sin conexión emite el DTE en contingencia, imprime el tiquete con la leyenda y lo deja en cola.
+- El cierre de caja no procede con DTE en cola salvo PIN del administrador.
+- Cada 60 segundos transmite la contingencia y sincroniza ventas; cada 30 minutos descarga tarifas.
+- Respaldo de la base en cada cierre y a las 02:00, con 90 días de retención.
+- Tiquetes en ESC/POS para la Epson TM-T20 (QR, corte y apertura de gaveta).
+- `POST /api/camara/evento` recibe las lecturas de placas de las cámaras con IA.
+
+## API central (`apps/central`)
 
 Todas las rutas van bajo `/api/v1`.
 
 | Ruta | Quién la usa | Qué hace |
 | --- | --- | --- |
 | `GET /salud` | Balanceador de AWS | Estado del servicio y la base de datos |
-| `GET /catalogos` | Caja | Parqueo, tarifas vigentes y clases de placa para operar sin internet |
-| `POST /dte/consumidor-final` | Caja | Registra la venta y emite el DTE; si Hacienda no responde devuelve 503 con `contingencia: true` |
-| `POST /sync/ventas` | Caja | Sube lotes de hasta 500 ventas; reenviar no duplica. Marca como observadas las ventas cuyo total no coincide con el motor de tarifas |
-| `GET /reportes/ventas-diarias` | Administración | Ventas por día, cada parqueo por separado |
+| `GET /catalogos` | Caja | Parqueo, tarifas y clases de placa para operar sin internet |
+| `POST /dte/consumidor-final` | Caja | Registra la venta y emite el DTE; sin Hacienda devuelve 503 con `contingencia: true` |
+| `POST /dte/contingencia` | Caja | Transmite lotes de hasta 100 DTE emitidos sin conexión y devuelve sus sellos |
+| `POST /sync/ventas` | Caja | Sube lotes de ventas; reenviar no duplica. Marca como observadas las que no coinciden con el motor de tarifas |
+| `GET /reportes/ventas-diarias` | Panel | Ventas por día, cada parqueo por separado |
 
-Las cajas se autentican con `x-caja-id` y `x-caja-key`; los reportes con `x-admin-key` mientras se construye el panel con usuarios. El motor DTE real se activa con `DTE_MODO=http` cuando TDW entregue la documentación de su API.
+Las cajas se autentican con `x-caja-id` y `x-caja-key`; el panel con `x-admin-key`. El motor DTE real se activa con `DTE_MODO=http` cuando TDW entregue la documentación de su API.
 
-## Motor de tarifas
+## Panel (`apps/panel`)
 
-```ts
-import { calcularCobro, HORARIO_LA_OCTAVA, TARIFAS_RPS_2026 } from '@rps/tarifas';
-
-const cobro = calcularCobro({
-  tipo: 'liviano',
-  entrada: '2026-12-10T18:30:00-06:00',
-  salida: '2026-12-10T20:10:00-06:00',
-  horario: HORARIO_LA_OCTAVA,
-  tabla: TARIFAS_RPS_2026,
-});
-// cobro.total = 3 (1 hora diurna $1.00 + 1 hora nocturna $2.00)
-```
-
-- Hora o fracción por tipo de vehículo, con cambio a tarifa nocturna a las 19:00.
-- Nocturnidad de $10.00 cuando el vehículo queda dentro después del cierre, más las horas desde la siguiente apertura.
-- Recargo de $2.00 por boleto perdido.
-- Tiempo de gracia y regla de tramos configurables.
-- Montos en centavos; gravada e IVA se redondean una sola vez por documento.
-
-Las reglas que RPS aún debe confirmar están en [docs/decisiones-pendientes.md](docs/decisiones-pendientes.md).
+- Inicio de sesión con usuarios configurados en `PANEL_USUARIOS` (claves con scrypt) y sesión firmada de 8 horas.
+- Ventas por parqueo con filtro de fechas: totales, gráfico diario y tabla con gravadas e IVA.
+- Estado de la conexión con la API central.
 
 ## Seguridad
 
-Credenciales de Hacienda, certificado de firma y llaves de AWS nunca se guardan en el repositorio: van en AWS Secrets Manager.
+Credenciales de Hacienda, certificado de firma, claves de cajas y llaves de AWS nunca se guardan en el repositorio: van en AWS Secrets Manager. Cada carpeta trae un `.env.example` con las variables que necesita.
+
+Las reglas que RPS aún debe confirmar están en [docs/decisiones-pendientes.md](docs/decisiones-pendientes.md).
