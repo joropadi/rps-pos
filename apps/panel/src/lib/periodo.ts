@@ -38,9 +38,11 @@ export interface Filtro {
   desde: string;
   hasta: string;
   etiqueta: string;
+  /** Nombre del cajero; vacío es todos. */
+  cajero: string;
 }
 
-export function leerFiltro(p: { periodo?: string; parqueo?: string }, ahora = new Date()): Filtro {
+export function leerFiltro(p: { periodo?: string; parqueo?: string; cajero?: string }, ahora = new Date()): Filtro {
   const hoy = hoyLocal(ahora);
   const opciones = opcionesPeriodo(ahora);
   const periodo = opciones.some((o) => o.valor === p.periodo) ? p.periodo! : '30';
@@ -55,7 +57,13 @@ export function leerFiltro(p: { periodo?: string; parqueo?: string }, ahora = ne
   } else if (periodo !== 'hoy') {
     desde = sumarDias(hoy, -(Number(periodo) - 1));
   }
-  return { periodo, parqueo, desde, hasta, etiqueta: opciones.find((o) => o.valor === periodo)!.etiqueta };
+  const cajero = (p.cajero ?? '').trim().slice(0, 120);
+  return { periodo, parqueo, desde, hasta, etiqueta: opciones.find((o) => o.valor === periodo)!.etiqueta, cajero };
 }
 
-export const consulta = (f: Filtro) => new URLSearchParams({ desde: f.desde, hasta: f.hasta, ...(f.parqueo !== 'ambos' ? { parqueo: f.parqueo } : {}) });
+export const consulta = (f: Filtro) =>
+  new URLSearchParams({ desde: f.desde, hasta: f.hasta, ...(f.parqueo !== 'ambos' ? { parqueo: f.parqueo } : {}), ...(f.cajero ? { cajero: f.cajero } : {}) });
+
+/** Parámetros de la URL del panel para un filtro (se usan en enlaces de descarga). */
+export const parametrosPanel = (f: Filtro) =>
+  new URLSearchParams({ periodo: f.periodo, parqueo: f.parqueo, ...(f.cajero ? { cajero: f.cajero } : {}) });

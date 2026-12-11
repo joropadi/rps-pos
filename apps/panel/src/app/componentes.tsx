@@ -88,13 +88,30 @@ export function Grafico({ tipo, etiquetas, series, formato }: { tipo: 'line' | '
   );
 }
 
-export function Filtros({ periodos, parqueos, periodo, parqueo, children }: { periodos: { valor: string; etiqueta: string }[]; parqueos: { valor: string; etiqueta: string }[]; periodo: string; parqueo: string; children?: ReactNode }) {
+export function Filtros({
+  periodos,
+  parqueos,
+  periodo,
+  parqueo,
+  cajeros,
+  cajero,
+  children,
+}: {
+  periodos: { valor: string; etiqueta: string }[];
+  parqueos: { valor: string; etiqueta: string }[];
+  periodo: string;
+  parqueo: string;
+  cajeros: string[];
+  cajero: string;
+  children?: ReactNode;
+}) {
   const router = useRouter();
   const ruta = usePathname();
   const params = useSearchParams();
   const cambiar = (clave: string, valor: string) => {
     const p = new URLSearchParams(params.toString());
-    p.set(clave, valor);
+    if (valor) p.set(clave, valor);
+    else p.delete(clave);
     router.push(`${ruta}?${p}`);
   };
   return (
@@ -112,6 +129,16 @@ export function Filtros({ periodos, parqueos, periodo, parqueo, children }: { pe
         <select value={parqueo} onChange={(e) => cambiar('parqueo', e.target.value)}>
           {parqueos.map((o) => (
             <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+          ))}
+        </select>
+      </label>
+      <label className="fld">
+        Cajero
+        <select value={cajero} onChange={(e) => cambiar('cajero', e.target.value)}>
+          <option value="">Todos los cajeros</option>
+          {cajero && !cajeros.includes(cajero) && <option value={cajero}>{cajero}</option>}
+          {cajeros.map((c) => (
+            <option key={c} value={c}>{c}</option>
           ))}
         </select>
       </label>
@@ -206,5 +233,24 @@ export function Menu() {
         </div>
       ))}
     </nav>
+  );
+}
+
+const ICONO_DESCARGA = 'M12 3v12M7 10l5 5 5-5M4 19h16';
+
+/** Botones de descarga del reporte con los filtros activos. */
+export function Descargas({ reporte, consulta }: { reporte: string; consulta: string }) {
+  const href = (formato: 'pdf' | 'xlsx') => `/exportar/${reporte}?${consulta}&formato=${formato}`;
+  return (
+    <div className="descargas">
+      {(['pdf', 'xlsx'] as const).map((f) => (
+        <a key={f} className="btn" href={href(f)} download>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={ICONO_DESCARGA} />
+          </svg>
+          {f === 'pdf' ? 'Descargar PDF' : 'Descargar Excel'}
+        </a>
+      ))}
+    </div>
   );
 }

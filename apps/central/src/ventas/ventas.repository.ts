@@ -88,12 +88,16 @@ export class VentasRepository {
     return Boolean(r.rowCount);
   }
 
-  async ventasDiarias(desde: string, hasta: string, parqueoId?: string): Promise<FilaVentasDiarias[]> {
+  async ventasDiarias(desde: string, hasta: string, parqueoId?: string, cajero?: string): Promise<FilaVentasDiarias[]> {
     const params: unknown[] = [desde, hasta];
     let filtro = '';
     if (parqueoId) {
       params.push(parqueoId);
-      filtro = 'AND parqueo_id = $3';
+      filtro += ` AND parqueo_id = $${params.length}`;
+    }
+    if (cajero) {
+      params.push(cajero);
+      filtro += ` AND cajero = $${params.length}`;
     }
     const r = await this.pool.query(
       `SELECT parqueo_id, fecha_operacion, COUNT(*) AS documentos, SUM(total) AS total, SUM(gravada) AS gravada,
@@ -125,12 +129,28 @@ export class VentasRepository {
   }
 
   /** Filas crudas para los reportes del panel (máximo un año por consulta). */
-  async ventasParaReporte(desde: string, hasta: string, parqueoId?: string): Promise<FilaReporte[]> {
+  /** Cajeros con ventas o cierres en el rango, para el filtro de los reportes. */
+  async cajeros(desde: string, hasta: string, parqueoId?: string): Promise<string[]> {
+    const params: unknown[] = [desde, hasta];
+    const filtro = parqueoId ? (params.push(parqueoId), 'AND parqueo_id = $3') : '';
+    const r = await this.pool.query(
+      `SELECT DISTINCT cajero FROM ventas WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}
+       UNION SELECT DISTINCT cajero FROM turnos WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}`,
+      params,
+    );
+    return (r.rows as { cajero: string }[]).map((x) => x.cajero).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+  }
+
+  async ventasParaReporte(desde: string, hasta: string, parqueoId?: string, cajero?: string): Promise<FilaReporte[]> {
     const params: unknown[] = [desde, hasta];
     let filtro = '';
     if (parqueoId) {
       params.push(parqueoId);
-      filtro = 'AND parqueo_id = $3';
+      filtro += ` AND parqueo_id = $${params.length}`;
+    }
+    if (cajero) {
+      params.push(cajero);
+      filtro += ` AND cajero = $${params.length}`;
     }
     const r = await this.pool.query(
       `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, entrada, salida, total, gravada, iva,

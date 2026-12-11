@@ -242,5 +242,25 @@ describe('API central', () => {
       const r = await request(app.getHttpServer()).get(`/api/v1/reportes/cierres${q}`).set(ADMIN).expect(200);
       expect(r.body.turnos).toEqual([expect.objectContaining({ cajero: 'Ana López', totalVentas: 9, diferencia: -0.5, parqueo: { id: 'octava', nombre: 'La Octava' } })]);
     });
+
+    it('filtra todos los reportes por cajero y lista los cajeros del periodo', async () => {
+      const g = (ruta: string) => request(app.getHttpServer()).get(`/api/v1/reportes/${ruta}`).set(ADMIN).expect(200);
+      expect((await g(`cajeros${q}`)).body.cajeros).toEqual(['Ana López', 'Carlos']);
+      const carlos = `${q}&cajero=${encodeURIComponent('Carlos')}`;
+      const r = await g(`resumen${carlos}`);
+      expect(r.body.parqueos[0].kpis).toMatchObject({ total: 3, documentos: 1 });
+      expect(r.body.parqueos[0].porCajero).toEqual([{ cajero: 'Carlos', documentos: 1, total: 3 }]);
+      expect((await g(`libro-ventas${carlos}`)).body.filas[0]).toMatchObject({ documentos: 1, total: 3 });
+      expect((await g(`ventas-diarias${carlos}`)).body.parqueos[0].totales.documentos).toBe(1);
+      const turno = {
+        id: randomUUID(), cajero: 'Ana López', abiertoEn: '2026-12-10T06:00:00-06:00', cerradoEn: '2026-12-10T14:00:00-06:00',
+        fondo: 25, documentos: 3, totalVentas: 9, declarado: 34, diferencia: 0,
+      };
+      await request(app.getHttpServer()).post('/api/v1/sync/turnos').set(CAJA_OCTAVA).send({ turnos: [turno] }).expect(200);
+      expect((await g(`cierres${carlos}`)).body.turnos).toEqual([]);
+      expect((await g(`cierres${q}&cajero=${encodeURIComponent('Ana López')}`)).body.turnos).toHaveLength(1);
+      expect((await g(`contingencia${carlos}`)).body.eventos).toEqual([]);
+      expect((await g(`resumen${q}&cajero=`)).body.parqueos[0].kpis.documentos).toBe(4);
+    });
   });
 });

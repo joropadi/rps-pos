@@ -6,7 +6,7 @@ import { Aviso, Encabezado } from '../encabezado';
 
 const mono = { fontFamily: "'Overpass Mono', monospace", fontSize: 12 };
 
-export default async function Libro({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+export default async function Libro({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.libro(f));
   const filas = datos?.filas ?? [];
@@ -14,7 +14,7 @@ export default async function Libro({ searchParams }: { searchParams: Promise<{ 
   const csv = ['fecha,parqueo,del,al,documentos,gravadas,iva,total', ...filas.map((r) => [r.fecha, r.parqueo.nombre, r.del ?? '', r.al ?? '', r.documentos, r.gravada, r.iva, r.total].join(','))].join('\n');
   return (
     <>
-      <Encabezado titulo="Libro de ventas a consumidor final" sub="Resumen diario por parqueo con rango de números de control" filtro={f}>
+      <Encabezado titulo="Libro de ventas a consumidor final" sub="Resumen diario por parqueo con rango de números de control" filtro={f} exportar="libro">
         <CopiarCsv csv={csv} filas={filas.length} />
       </Encabezado>
       <Aviso error={error} />

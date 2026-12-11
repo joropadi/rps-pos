@@ -59,12 +59,16 @@ export class TurnosRepository {
     return nuevos;
   }
 
-  async listar(desde: string, hasta: string, parqueoId?: string): Promise<FilaTurno[]> {
+  async listar(desde: string, hasta: string, parqueoId?: string, cajero?: string): Promise<FilaTurno[]> {
     const params: unknown[] = [desde, hasta];
     let filtro = '';
     if (parqueoId) {
       params.push(parqueoId);
-      filtro = 'AND parqueo_id = $3';
+      filtro += ` AND parqueo_id = $${params.length}`;
+    }
+    if (cajero) {
+      params.push(cajero);
+      filtro += ` AND cajero = $${params.length}`;
     }
     const r = await this.pool.query(
       `SELECT * FROM turnos WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro} ORDER BY cerrado_en DESC`,

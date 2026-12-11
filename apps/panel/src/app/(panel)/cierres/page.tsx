@@ -3,14 +3,14 @@ import { dinero, fecha, hora } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
 import { Aviso, Encabezado } from '../encabezado';
 
-export default async function Cierres({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+export default async function Cierres({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.cierres(f));
   const turnos = datos?.turnos ?? [];
   const conDiferencia = turnos.filter((t) => t.diferencia !== 0).length;
   return (
     <>
-      <Encabezado titulo="Cierres de caja" sub="Un corte por turno y cajero; diferencias entre efectivo declarado y sistema" filtro={f} />
+      <Encabezado titulo="Cierres de caja" sub="Un corte por turno y cajero; diferencias entre efectivo declarado y sistema" filtro={f} exportar="cierres" />
       <Aviso error={error} />
       {datos && (
         <div className="card scroll">

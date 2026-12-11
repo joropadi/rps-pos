@@ -6,13 +6,13 @@ import { Aviso, Encabezado } from '../encabezado';
 
 const CORTO: Record<string, string> = { moto: 'Moto', liviano: 'V. liviano', camion_pequeno: 'Camión ≤5 ton', camion_grande: 'Camión ≥6 ton' };
 
-export default async function PanelVentas({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+export default async function PanelVentas({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.resumen(f));
   const ps = datos?.parqueos ?? [];
   return (
     <>
-      <Encabezado titulo="Panel de ventas" sub="Ventas facturadas por parqueo; cada parqueo se muestra por separado" filtro={f} />
+      <Encabezado titulo="Panel de ventas" sub="Ventas facturadas por parqueo; cada parqueo se muestra por separado" filtro={f} exportar="ventas" />
       <Aviso error={error} />
       {datos && (
         <>

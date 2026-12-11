@@ -101,6 +101,8 @@ Las cajas se autentican con `x-caja-id` y `x-caja-key`; el panel con `x-admin-ke
 - Inicio de sesión con usuarios configurados en `PANEL_USUARIOS` (claves con scrypt) y sesión firmada de 8 horas.
 - Mismo diseño que la demo aprobada: menú lateral, filtros de periodo y parqueo, modo claro y oscuro.
 - Panel de ventas, ocupación y horas pico, cierres de caja, contingencia DTE, control de fugas (se activa con las cámaras) y libro de ventas con copia en CSV.
+- Filtros en todos los reportes: período, parqueo y cajero (`GET /reportes/cajeros` lista los cajeros con actividad en el período).
+- Cada reporte se descarga en PDF o Excel con los filtros activos (`/exportar/<reporte>?formato=pdf|xlsx`). Cada parqueo va en su propia hoja de Excel y en sus propias páginas del PDF; nunca se consolidan.
 - Cada parqueo se muestra por separado. Estado de la conexión con la API central.
 - La demo local arranca la API central con 3 meses de datos ficticios (`SEMILLA_DEMO=false` para arrancar vacía).
 

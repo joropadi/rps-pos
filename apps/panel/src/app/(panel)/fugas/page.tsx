@@ -1,7 +1,7 @@
 import { leerFiltro } from '@/lib/periodo';
 import { Encabezado } from '../encabezado';
 
-export default async function Fugas({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+export default async function Fugas({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
   const f = leerFiltro(await searchParams);
   return (
     <>

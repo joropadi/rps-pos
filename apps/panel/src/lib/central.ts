@@ -82,6 +82,7 @@ async function llamar<T>(ruta: string): Promise<T> {
 }
 
 export const reporte = {
+  cajeros: (f: Filtro) => llamar<{ cajeros: string[] }>(`/reportes/cajeros?${consulta({ ...f, cajero: '' })}`),
   resumen: (f: Filtro) => llamar<Resumen>(`/reportes/resumen?${consulta(f)}`),
   ocupacion: (f: Filtro) => llamar<Ocupacion>(`/reportes/ocupacion?${consulta(f)}`),
   cierres: (f: Filtro) => llamar<Cierres>(`/reportes/cierres?${consulta(f)}`),

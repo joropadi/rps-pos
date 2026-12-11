@@ -9,3 +9,7 @@ main{width:100%}
 .hm .c{color:var(--ink)}
 .top form{margin:0}
 .lg-box form{display:contents}
+
+.descargas{display:flex;gap:8px;margin-left:auto;padding-bottom:2px;flex-wrap:wrap}
+.descargas .btn{text-decoration:none;min-height:44px}
+@media(max-width:760px){.descargas{margin-left:0}}

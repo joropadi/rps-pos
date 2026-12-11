@@ -8,7 +8,7 @@ const HORAS = Array.from({ length: 20 }, (_, i) => (i + 6) % 24);
 const ORDEN = [1, 2, 3, 4, 5, 6, 0];
 const p2 = (n: number) => String(n).padStart(2, '0');
 
-export default async function Ocupacion({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+export default async function Ocupacion({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.ocupacion(f));
   const ps = datos?.parqueos ?? [];
@@ -16,7 +16,7 @@ export default async function Ocupacion({ searchParams }: { searchParams: Promis
   const max = Math.max(1, ...(mapa?.ocupacion.flat() ?? [1]));
   return (
     <>
-      <Encabezado titulo="Ocupación y horas pico" sub="Vehículos dentro del parqueo por hora y entradas por hora, promedio por día operado" filtro={f} />
+      <Encabezado titulo="Ocupación y horas pico" sub="Vehículos dentro del parqueo por hora y entradas por hora, promedio por día operado" filtro={f} exportar="ocupacion" />
       <Aviso error={error} />
       {datos && (
         <div className="charts">

@@ -12,6 +12,8 @@ const FiltroSchema = z
     desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     parqueo: z.string().refine((p) => p in PARQUEOS, 'Parqueo desconocido').optional(),
+    /** Nombre del cajero tal como lo registra la caja; vacío es todos. */
+    cajero: z.string().trim().max(120).optional().transform((c) => c || undefined),
   })
   .refine((f) => f.desde <= f.hasta, { message: 'desde debe ser anterior o igual a hasta', path: ['desde'] })
   .refine((f) => fechasDelRango(f.desde, f.hasta).length <= 370, { message: 'El rango máximo es de un año', path: ['hasta'] });
@@ -35,10 +37,16 @@ export class ReportesController {
     return { id, nombre: PARQUEOS[id]!.nombre };
   }
 
+  /** Cajeros con actividad en el periodo, para el filtro de los reportes. */
+  @Get('cajeros')
+  async cajeros(@Query(pipe) f: Filtro) {
+    return { cajeros: await this.ventas.cajeros(f.desde, f.hasta, f.parqueo) };
+  }
+
   /** Ventas por día, con cada parqueo por separado (nunca consolidadas). */
   @Get('ventas-diarias')
   async ventasDiarias(@Query(pipe) f: Filtro) {
-    const filas = await this.ventas.ventasDiarias(f.desde, f.hasta, f.parqueo);
+    const filas = await this.ventas.ventasDiarias(f.desde, f.hasta, f.parqueo, f.cajero);
     return {
       desde: f.desde,
       hasta: f.hasta,
@@ -59,8 +67,8 @@ export class ReportesController {
   async resumen(@Query(pipe) f: Filtro) {
     const anterior = periodoAnterior(f.desde, f.hasta);
     const [filas, previas] = await Promise.all([
-      this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo),
-      this.ventas.ventasParaReporte(anterior.desde, anterior.hasta, f.parqueo),
+      this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo, f.cajero),
+      this.ventas.ventasParaReporte(anterior.desde, anterior.hasta, f.parqueo, f.cajero),
     ]);
     return {
       desde: f.desde,
@@ -73,21 +81,21 @@ export class ReportesController {
   /** Entradas por hora y ocupación promedio por día de la semana y hora. */
   @Get('ocupacion')
   async ocupacion(@Query(pipe) f: Filtro) {
-    const filas = await this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo);
+    const filas = await this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo, f.cajero);
     return { desde: f.desde, hasta: f.hasta, parqueos: this.ids(f).map((id) => ({ parqueo: this.nombre(id), ...ocupacion(filas, id) })) };
   }
 
   /** Cortes de caja enviados por las cajas al cerrar cada turno. */
   @Get('cierres')
   async cierres(@Query(pipe) f: Filtro) {
-    const turnos = await this.turnos.listar(f.desde, f.hasta, f.parqueo);
+    const turnos = await this.turnos.listar(f.desde, f.hasta, f.parqueo, f.cajero);
     return { desde: f.desde, hasta: f.hasta, turnos: turnos.map((t) => ({ ...t, parqueo: this.nombre(t.parqueoId) })) };
   }
 
   /** Eventos de DTE emitidos sin conexión y su transmisión a Hacienda. */
   @Get('contingencia')
   async contingencia(@Query(pipe) f: Filtro) {
-    const filas = await this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo);
+    const filas = await this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo, f.cajero);
     return {
       desde: f.desde,
       hasta: f.hasta,
@@ -104,7 +112,7 @@ export class ReportesController {
   /** Libro de ventas a consumidor final por día y parqueo. */
   @Get('libro-ventas')
   async libro(@Query(pipe) f: Filtro) {
-    const filas = await this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo);
+    const filas = await this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo, f.cajero);
     return { desde: f.desde, hasta: f.hasta, filas: libroVentas(filas).map((l) => ({ ...l, parqueo: this.nombre(l.parqueoId) })) };
   }
 }

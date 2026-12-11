@@ -3,14 +3,14 @@ import { fechaHora, hora } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
 import { Aviso, Encabezado } from '../encabezado';
 
-export default async function Contingencia({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+export default async function Contingencia({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.contingencia(f));
   const ev = datos?.eventos ?? [];
   const pendientes = ev.reduce((a, e) => a + e.pendientes, 0);
   return (
     <>
-      <Encabezado titulo="Contingencia DTE" sub="Eventos en que se emitieron DTE sin respuesta de Hacienda y su transmisión posterior" filtro={f} />
+      <Encabezado titulo="Contingencia DTE" sub="Eventos en que se emitieron DTE sin respuesta de Hacienda y su transmisión posterior" filtro={f} exportar="contingencia" />
       <Aviso error={error} />
       {datos && (
         <div className="card scroll">

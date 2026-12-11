@@ -12,14 +12,17 @@
     "hash-clave": "node scripts/hash-clave.mjs"
   },
   "dependencies": {
+    "chart.js": "4.4.1",
+    "exceljs": "4.4.0",
     "next": "15.5.4",
+    "pdfkit": "0.21.0",
     "react": "19.1.1",
     "react-dom": "19.1.1",
-    "server-only": "0.0.1",
-    "chart.js": "4.4.1"
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@types/node": "22.10.2",
+    "@types/pdfkit": "0.17.7",
     "@types/react": "19.1.13",
     "@types/react-dom": "19.1.9",
     "typescript": "5.6.3",
