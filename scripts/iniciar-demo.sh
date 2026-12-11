@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Arranca la demo completa en una computadora: API central (base en memoria y DTE simulado),
-# caja de La Octava y panel de reportes. Ctrl+C o cerrar la ventana detiene todo.
+# cajas de La Octava y Cruz Roja y panel de reportes. Ctrl+C o cerrar la ventana detiene todo.
 #
 #   ./scripts/iniciar-demo.sh
 #
-# Caja:  http://127.0.0.1:8080  (alopez, cmendez, jrivas o admin con contraseña 1234; PIN de administrador 4321)
+# Caja La Octava: http://127.0.0.1:8080  (alopez, cmendez, jrivas o admin; contraseña 1234; PIN 4321)
+# Caja Cruz Roja: http://127.0.0.1:8081  (mperez, jrivas o admin)
 # Panel: http://127.0.0.1:3001  (admin o lherrera, contraseña 1234)
 set -euo pipefail
 
@@ -69,7 +70,7 @@ detener() {
 }
 trap detener INT TERM HUP
 
-for puerto in 3000 3001 8080; do
+for puerto in 3000 3001 8080 8081; do
   if lsof -iTCP:"$puerto" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "El puerto $puerto ya está en uso. Cierre la otra demo o el programa que lo usa."
     exit 1
@@ -87,6 +88,12 @@ for _ in $(seq 1 180); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null
   MODO_DEMO=true CLAVE_DEMO=1234 DB_RUTA="$RAIZ/.demo/caja.sqlite" \
   IMPRESORA="archivo:$RAIZ/.demo/impresiones.txt" RESPALDOS_DIR="$RAIZ/.demo/respaldos" SYNC_SEGUNDOS=15 PUERTO=8080 \
   node --disable-warning=ExperimentalWarning dist/main.js) > "$LOGS/caja.log" 2>&1 &
+# Segunda caja: Cruz Roja. José Rivas (jrivas) puede entrar a las dos.
+(cd apps/caja && PARQUEO=cruzroja CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=cruzroja-1 CAJA_CLAVE=local-cruz \
+  SECRETO_QR=demo-secreto-cruz PIN_ADMIN=4321 TOKEN_CAMARA=demo \
+  MODO_DEMO=true CLAVE_DEMO=1234 DB_RUTA="$RAIZ/.demo/caja-cruzroja.sqlite" \
+  IMPRESORA="archivo:$RAIZ/.demo/impresiones-cruzroja.txt" RESPALDOS_DIR="$RAIZ/.demo/respaldos-cruzroja" SYNC_SEGUNDOS=15 PUERTO=8081 \
+  node --disable-warning=ExperimentalWarning dist/main.js) > "$LOGS/caja-cruzroja.log" 2>&1 &
 PIDS+=($!)
 
 PORT=3001 HOSTNAME=127.0.0.1 CENTRAL_URL=http://127.0.0.1:3000 CENTRAL_ADMIN_KEY=local-admin \
@@ -97,7 +104,8 @@ PIDS+=($!)
 sleep 3
 echo
 echo "Listo:"
-echo "  Caja:  http://127.0.0.1:8080   (alopez, cmendez, jrivas o admin; contraseña 1234; PIN de administrador 4321)"
+echo "  Caja La Octava: http://127.0.0.1:8080   (alopez, cmendez, jrivas o admin; contraseña 1234; PIN de administrador 4321)"
+echo "  Caja Cruz Roja: http://127.0.0.1:8081   (mperez, jrivas o admin; contraseña 1234)"
 echo "  Panel: http://127.0.0.1:3001   (admin = administración, lherrera = oficina; contraseña 1234)"
 echo "  Tiquetes impresos: .demo/impresiones.txt   Registros: .demo/logs/"
 echo

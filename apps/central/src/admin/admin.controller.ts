@@ -17,13 +17,14 @@ const UsuarioNuevoSchema = z.object({
   nombre: z.string().trim().min(3).max(80),
   usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, 'Solo letras, números, punto, guion').optional().or(z.literal('').transform(() => undefined)),
   rol: z.enum(ROLES),
-  parqueoId: ParqueoId.nullable(),
+  /** Parqueos donde puede trabajar; null es todos. */
+  parqueos: z.array(ParqueoId).max(100).nullable(),
   clave: Clave,
 });
 const UsuarioCambioSchema = z.object({
   nombre: z.string().trim().min(3).max(80).optional(),
   rol: z.enum(ROLES).optional(),
-  parqueoId: ParqueoId.nullable().optional(),
+  parqueos: z.array(ParqueoId).max(100).nullable().optional(),
   activo: z.boolean().optional(),
   clave: Clave.optional(),
 });
@@ -80,6 +81,11 @@ export class AdminController {
     private readonly estados: EstadoCajasRepository,
   ) {}
 
+  /** Texto de los parqueos de un usuario para la bitácora. */
+  private textoParqueos(p: string[] | null) {
+    return p === null ? 'todos los parqueos' : p.map((id) => PARQUEOS[id]?.nombre ?? id).join(', ');
+  }
+
   private log(usuario: string, accion: string, parqueoId?: string | null) {
     return this.bitacora.registrar({ origen: 'panel', usuario, accion, parqueoId });
   }
@@ -95,7 +101,7 @@ export class AdminController {
       await this.log(b.usuario, r.motivo === 'baja' ? 'Intento de ingreso de usuario dado de baja' : 'Intento de ingreso fallido');
       throw new UnauthorizedException(r.motivo === 'baja' ? 'Usuario dado de baja. Consulte al administrador.' : 'Usuario o contraseña incorrectos.');
     }
-    await this.log(r.usuario.nombre, 'Inicio de sesión en el panel', r.usuario.parqueoId);
+    await this.log(r.usuario.nombre, 'Inicio de sesión en el panel');
     return r.usuario;
   }
 
@@ -120,10 +126,10 @@ export class AdminController {
 
   @Post('admin/usuarios')
   async crearUsuario(@UsuarioPanel() quien: string, @Body(new ZodPipe(UsuarioNuevoSchema)) b: z.infer<typeof UsuarioNuevoSchema>) {
-    if (b.rol === 'Cajero' && !b.parqueoId) throw new BadRequestException({ mensaje: 'Un cajero debe tener un parqueo asignado.' });
+    if (b.parqueos && !b.parqueos.length) throw new BadRequestException({ mensaje: 'Elija al menos un parqueo o todos los parqueos.' });
     try {
       const u = await this.usuarios.crear(b);
-      await this.log(quien, `Alta de usuario ${u.usuario} (${u.rol}${u.parqueoId ? `, ${PARQUEOS[u.parqueoId]?.nombre}` : ''})`, u.parqueoId);
+      await this.log(quien, `Alta de usuario ${u.usuario} (${u.rol}, ${this.textoParqueos(u.parqueos)})`, u.parqueos?.length === 1 ? u.parqueos[0] : null);
       return u;
     } catch (e) {
       throw new BadRequestException({ mensaje: e instanceof Error ? e.message : 'No se pudo crear el usuario' });
@@ -134,10 +140,8 @@ export class AdminController {
   async cambiarUsuario(@UsuarioPanel() quien: string, @Param('usuario') usuario: string, @Body(new ZodPipe(UsuarioCambioSchema)) b: z.infer<typeof UsuarioCambioSchema>) {
     const actual = await this.usuarios.buscar(usuario);
     if (!actual) throw new NotFoundException({ mensaje: 'Usuario no encontrado' });
-    const rol = b.rol ?? actual.rol;
-    const parqueoId = b.parqueoId === undefined ? actual.parqueoId : b.parqueoId;
-    if (rol === 'Cajero' && !parqueoId) throw new BadRequestException({ mensaje: 'Un cajero debe tener un parqueo asignado.' });
-    const dejaDeSerAdmin = actual.rol === 'Administrador' && actual.activo && (rol !== 'Administrador' || b.activo === false);
+    if (b.parqueos && !b.parqueos.length) throw new BadRequestException({ mensaje: 'Elija al menos un parqueo o todos los parqueos.' });
+    const dejaDeSerAdmin = actual.rol === 'Administrador' && actual.activo && ((b.rol ?? actual.rol) !== 'Administrador' || b.activo === false);
     if (dejaDeSerAdmin && (await this.usuarios.cuantosAdministradoresActivos()) <= 1) {
       throw new BadRequestException({ mensaje: 'Debe quedar al menos un administrador activo.' });
     }
@@ -146,11 +150,11 @@ export class AdminController {
       b.activo === false && 'baja',
       b.activo === true && !actual.activo && 'reactivación',
       b.rol && b.rol !== actual.rol && `rol ${b.rol}`,
-      b.parqueoId !== undefined && b.parqueoId !== actual.parqueoId && `parqueo ${b.parqueoId ? PARQUEOS[b.parqueoId]?.nombre : 'Todos'}`,
+      b.parqueos !== undefined && JSON.stringify(b.parqueos) !== JSON.stringify(actual.parqueos) && `parqueos: ${this.textoParqueos(b.parqueos)}`,
       b.nombre && b.nombre !== actual.nombre && `nombre ${b.nombre}`,
       b.clave && 'cambio de contraseña',
     ].filter(Boolean);
-    await this.log(quien, `Usuario ${u.usuario}: ${cambios.join(', ') || 'sin cambios'}`, u.parqueoId);
+    await this.log(quien, `Usuario ${u.usuario}: ${cambios.join(', ') || 'sin cambios'}`, u.parqueos?.length === 1 ? u.parqueos[0] : null);
     return u;
   }
 

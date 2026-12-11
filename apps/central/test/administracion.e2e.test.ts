@@ -36,12 +36,12 @@ describe('administración, oficina y control de fugas', () => {
   describe('usuarios', () => {
     it('crea, valida contraseña, da de baja y protege al último administrador', async () => {
       await api().get('/api/v1/admin/usuarios').expect(401);
-      const admin = await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Administrador RPS', usuario: 'admin', rol: 'Administrador', parqueoId: null, clave: '1234' }).expect(201);
+      const admin = await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Administrador RPS', usuario: 'admin', rol: 'Administrador', parqueos: null, clave: '1234' }).expect(201);
       expect(admin.body).toMatchObject({ usuario: 'admin', activo: true });
       expect(admin.body.hash).toBeUndefined();
-      const c = await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Ana López', rol: 'Cajero', parqueoId: 'octava', clave: '1234' }).expect(201);
+      const c = await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Ana López', rol: 'Cajero', parqueos: ['octava'], clave: '1234' }).expect(201);
       expect(c.body.usuario).toBe('alopez');
-      await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Sin Parqueo', rol: 'Cajero', parqueoId: null, clave: '1234' }).expect(400);
+      await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Sin Parqueo', rol: 'Cajero', parqueos: [], clave: '1234' }).expect(400);
 
       expect((await api().post('/api/v1/auth/login').set(ADMIN).send({ usuario: 'ALOPEZ', clave: '1234' }).expect(200)).body).toMatchObject({ nombre: 'Ana López', rol: 'Cajero' });
       await api().post('/api/v1/auth/login').set(ADMIN).send({ usuario: 'alopez', clave: '0000' }).expect(401);
@@ -54,12 +54,19 @@ describe('administración, oficina y control de fugas', () => {
 
       await api().patch('/api/v1/admin/usuarios/admin').set(ADMIN).send({ activo: false }).expect(400);
 
+      // Un cajero de Cruz Roja no entra a La Octava hasta que se le asigna también ese parqueo.
+      await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Marta Pérez', rol: 'Cajero', parqueos: ['cruzroja'], clave: '1234' }).expect(201);
+      await api().post('/api/v1/admin/usuarios').set(ADMIN).send({ nombre: 'Rotativo Todos', rol: 'Cajero', parqueos: null, clave: '1234' }).expect(201);
+      const usuariosOctava = async () => (await api().get('/api/v1/catalogos').set(CAJA_OCTAVA).expect(200)).body.usuarios.map((u: { usuario: string }) => u.usuario).sort();
+      expect(await usuariosOctava()).toEqual(['admin', 'alopez', 'rtodos']);
+      expect((await api().patch('/api/v1/admin/usuarios/mperez').set(ADMIN).send({ parqueos: ['cruzroja', 'octava'] }).expect(200)).body.parqueos).toEqual(['cruzroja', 'octava']);
+      expect(await usuariosOctava()).toEqual(['admin', 'alopez', 'mperez', 'rtodos']);
+      await api().patch('/api/v1/admin/usuarios/mperez').set(ADMIN).send({ parqueos: [] }).expect(400);
       const cat = await api().get('/api/v1/catalogos').set(CAJA_OCTAVA).expect(200);
-      expect(cat.body.usuarios.map((u: { usuario: string }) => u.usuario).sort()).toEqual(['admin', 'alopez']);
       expect(cat.body.usuarios[0].hash).toMatch(/^[0-9a-f]{64}$/);
 
       const bit = await api().get('/api/v1/admin/bitacora?desde=2020-01-01&hasta=2099-12-31').set(ADMIN).expect(200);
-      expect(bit.body.entradas.map((e: { accion: string }) => e.accion)).toEqual(expect.arrayContaining(['Alta de usuario alopez (Cajero, La Octava)', 'Usuario alopez: baja', 'Intento de ingreso fallido']));
+      expect(bit.body.entradas.map((e: { accion: string }) => e.accion)).toEqual(expect.arrayContaining(['Alta de usuario alopez (Cajero, La Octava)', 'Usuario alopez: baja', 'Intento de ingreso fallido', 'Usuario mperez: parqueos: Cruz Roja, La Octava']));
     });
   });
 

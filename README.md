@@ -64,8 +64,9 @@ Usuarios de la demo, todos con contraseña `1234` (los mismos de la demo aprobad
 | --- | --- | --- |
 | `admin` | Administrador | Panel completo y cualquier caja |
 | `lherrera` | Facturación oficina | Panel: Oficina y Libro de ventas |
-| `alopez`, `cmendez`, `jrivas` | Cajero de La Octava | Caja de La Octava |
-| `mperez` | Cajero de Cruz Roja | Caja de Cruz Roja |
+| `alopez`, `cmendez` | Cajero de La Octava | Caja de La Octava (http://127.0.0.1:8080) |
+| `jrivas` | Cajero de La Octava y Cruz Roja | Las dos cajas |
+| `mperez` | Cajero de Cruz Roja | Caja de Cruz Roja (http://127.0.0.1:8081) |
 
 El PIN de administrador para autorizar cierres y entradas con el parqueo lleno es `4321`. `PANEL_USUARIOS` (`admin` / `Clave-Demo-2026`) queda como acceso de respaldo al panel.
 
@@ -123,7 +124,7 @@ Las cajas se autentican con `x-caja-id` y `x-caja-key` (las de `CAJAS` o las cre
 
 - Inicio de sesión con los usuarios de la central y sesión firmada de 8 horas. El menú depende del rol, igual que en la demo: Administrador ve todo; Facturación oficina, Oficina y Libro de ventas; Consulta, los reportes. Los cajeros usan la caja.
 - **Oficina:** facturación detallada (CCF, factura, nota de crédito que ajusta un CCF del cliente, sujeto excluido) con las reglas de IVA de cada tipo y el límite de 1000 caracteres; documentos emitidos con transmisión de los que quedaron en contingencia; clientes.
-- **Administración:** tarifas propias de cada parqueo (o un cambio para todos), con prueba de cálculo e historial; usuarios; parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja.
+- **Administración:** tarifas propias de cada parqueo (o un cambio para todos), con prueba de cálculo e historial; usuarios, cada uno con uno, varios o todos los parqueos (un cajero entra a la caja de cualquiera de ellos); parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja.
 - **Reportes:** panel de ventas (con ventas por forma de pago), ocupación con capacidad, cierres (con efectivo y tarjeta por turno, y turnos abiertos), contingencia (con la cola local de las cajas), control de fugas con las lecturas de cámara y libro de ventas con copia en CSV.
 - Mismo diseño que la demo aprobada: menú lateral, filtros de periodo y parqueo, modo claro y oscuro.
 - Filtros en todos los reportes: período, parqueo y cajero (`GET /reportes/cajeros` lista los cajeros con actividad en el período).

@@ -16,10 +16,10 @@ export async function iniciarSesion(_previo: { error?: string } | undefined, dat
   if (!usuario || !clave) return { error: 'Ingrese usuario y contraseña.' };
   let sesion: DatosSesion | null = null;
   try {
-    const u = await llamar<{ usuario: string; nombre: string; rol: string; parqueoId: string | null }>('/auth/login', { metodo: 'POST', cuerpo: { usuario, clave }, usuario });
+    const u = await llamar<{ usuario: string; nombre: string; rol: string; parqueos: string[] | null }>('/auth/login', { metodo: 'POST', cuerpo: { usuario, clave }, usuario });
     if (u.rol === 'Cajero') return { error: 'Los cajeros entran por la caja de su parqueo, no por el panel.' };
     if (!ROLES_PANEL.includes(u.rol as RolPanel)) return { error: 'Su rol no tiene acceso al panel.' };
-    sesion = { usuario: u.usuario, nombre: u.nombre, rol: u.rol as RolPanel, parqueoId: u.parqueoId };
+    sesion = { usuario: u.usuario, nombre: u.nombre, rol: u.rol as RolPanel, parqueoId: u.parqueos?.length === 1 ? u.parqueos[0]! : null };
   } catch (e) {
     const respaldo = verificarCredenciales(usuario, clave, process.env.PANEL_USUARIOS);
     if (respaldo) sesion = { usuario, nombre: usuario, rol: 'Administrador', parqueoId: null };

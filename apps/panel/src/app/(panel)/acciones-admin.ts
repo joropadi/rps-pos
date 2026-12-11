@@ -26,11 +26,11 @@ const txt = (v: FormDataEntryValue | null) => String(v ?? '').trim();
 
 // ---------- usuarios ----------
 
-export async function crearUsuario(d: { nombre: string; usuario?: string; rol: Rol; parqueoId: string | null; clave: string }) {
+export async function crearUsuario(d: { nombre: string; usuario?: string; rol: Rol; parqueos: string[] | null; clave: string }) {
   return con('usuarios', () => admin.crearUsuario(d), '/usuarios', (u) => `Usuario ${u.usuario} creado.`);
 }
 
-export async function cambiarUsuario(usuario: string, d: { nombre?: string; rol?: Rol; parqueoId?: string | null; activo?: boolean; clave?: string }) {
+export async function cambiarUsuario(usuario: string, d: { nombre?: string; rol?: Rol; parqueos?: string[] | null; activo?: boolean; clave?: string }) {
   return con('usuarios', () => admin.cambiarUsuario(usuario, d), '/usuarios', (u) =>
     d.activo === false ? `${u.nombre} dado de baja.` : d.activo === true ? `${u.nombre} reactivado.` : d.clave ? `Contraseña de ${u.usuario} restablecida.` : `${u.nombre} actualizado.`,
   );

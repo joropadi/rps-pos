@@ -43,12 +43,13 @@ interface Venta {
 
 /** Usuarios de la demo, todos con la contraseña 1234 (igual que la demo aprobada). */
 export const USUARIOS_DEMO = [
-  { usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero', parqueoId: 'octava' },
-  { usuario: 'cmendez', nombre: 'Carlos Méndez', rol: 'Cajero', parqueoId: 'octava' },
-  { usuario: 'jrivas', nombre: 'José Rivas', rol: 'Cajero', parqueoId: 'octava' },
-  { usuario: 'mperez', nombre: 'Marta Pérez', rol: 'Cajero', parqueoId: 'cruzroja' },
-  { usuario: 'lherrera', nombre: 'Lucía Herrera', rol: 'Facturación oficina', parqueoId: null },
-  { usuario: 'admin', nombre: 'Administrador RPS', rol: 'Administrador', parqueoId: null },
+  { usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero', parqueos: ['octava'] },
+  { usuario: 'cmendez', nombre: 'Carlos Méndez', rol: 'Cajero', parqueos: ['octava'] },
+  // José Rivas cubre turnos en los dos parqueos.
+  { usuario: 'jrivas', nombre: 'José Rivas', rol: 'Cajero', parqueos: ['octava', 'cruzroja'] },
+  { usuario: 'mperez', nombre: 'Marta Pérez', rol: 'Cajero', parqueos: ['cruzroja'] },
+  { usuario: 'lherrera', nombre: 'Lucía Herrera', rol: 'Facturación oficina', parqueos: null },
+  { usuario: 'admin', nombre: 'Administrador RPS', rol: 'Administrador', parqueos: null },
 ] as const;
 
 const CLIENTES_DEMO = [
@@ -187,7 +188,9 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
   // Usuarios, tarifa inicial y clientes de oficina.
   for (const u of USUARIOS_DEMO) {
     const { sal, hash } = hashClave('1234');
-    await pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, sal, hash) VALUES ($1,$2,$3,$4,$5,$6)', [u.usuario, u.nombre, u.rol, u.parqueoId, sal, hash]);
+    await pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, parqueos, sal, hash) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+      u.usuario, u.nombre, u.rol, u.parqueos?.[0] ?? null, u.parqueos ? JSON.stringify(u.parqueos) : 'todos', sal, hash,
+    ]);
   }
   const inicio = `${fechas[0]}T00:00:00-06:00`;
   await pool.query('INSERT INTO tarifas (vigente_desde, tabla, creado_por) VALUES ($1,$2,$3)', [inicio, JSON.stringify(TARIFAS_RPS_2026), 'Administrador RPS']);

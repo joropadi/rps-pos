@@ -11,7 +11,7 @@ export default async function Usuarios() {
     <>
       <Encabezado
         titulo="Usuarios"
-        sub="Alta, modificación y baja lógica: un usuario con transacciones no se elimina. Los cajeros entran a la caja de su parqueo; oficina, consulta y administración entran a este panel."
+        sub="Alta, modificación y baja lógica: un usuario con transacciones no se elimina. Los cajeros entran a la caja de cualquiera de los parqueos que tengan asignados; oficina, consulta y administración entran a este panel."
       />
       <Aviso error={u.error ?? p.error} />
       {u.datos && p.datos && <GestionUsuarios usuarios={u.datos.usuarios} parqueos={p.datos.parqueos} roles={ROLES} yo={sesion.usuario} />}

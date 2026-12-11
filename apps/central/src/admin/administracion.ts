@@ -11,7 +11,8 @@ export interface Usuario {
   usuario: string;
   nombre: string;
   rol: Rol;
-  parqueoId: string | null;
+  /** Parqueos donde puede trabajar; null es todos los parqueos. */
+  parqueos: string[] | null;
   activo: boolean;
   creadoEn: string;
 }
@@ -43,6 +44,21 @@ export function proponerUsuario(nombre: string, existentes: Set<string>): string
   return u;
 }
 
+/** 'todos' o una lista JSON; los usuarios anteriores a esta columna usan su parqueo_id. */
+function leerParqueos(valor: string | null, anterior: string | null): string[] | null {
+  if (valor === 'todos') return null;
+  if (valor) {
+    const l = JSON.parse(valor) as string[];
+    return l.length ? l : null;
+  }
+  return anterior ? [anterior] : null;
+}
+
+const guardarParqueos = (p: string[] | null) => (p && p.length ? JSON.stringify([...new Set(p)]) : 'todos');
+
+/** ¿Puede este usuario trabajar en el parqueo? */
+export const trabajaEn = (u: Pick<Usuario, 'parqueos'>, parqueoId: string) => u.parqueos === null || u.parqueos.includes(parqueoId);
+
 @Injectable()
 export class UsuariosRepository {
   constructor(@Inject(POOL) private readonly pool: Pool) {}
@@ -52,7 +68,7 @@ export class UsuariosRepository {
       usuario: String(x.usuario),
       nombre: String(x.nombre),
       rol: x.rol as Rol,
-      parqueoId: (x.parqueo_id as string | null) ?? null,
+      parqueos: leerParqueos(x.parqueos as string | null, x.parqueo_id as string | null),
       activo: Boolean(x.activo),
       creadoEn: iso(x.creado_en),
       sal: String(x.sal),
@@ -85,16 +101,17 @@ export class UsuariosRepository {
     return u.activo ? { usuario: publico } : { usuario: null, motivo: 'baja' };
   }
 
-  async crear(d: { usuario?: string; nombre: string; rol: Rol; parqueoId: string | null; clave: string }): Promise<Usuario> {
+  async crear(d: { usuario?: string; nombre: string; rol: Rol; parqueos: string[] | null; clave: string }): Promise<Usuario> {
     const existentes = new Set((await this.pool.query('SELECT usuario FROM usuarios')).rows.map((x: { usuario: string }) => x.usuario));
     const usuario = d.usuario?.trim().toLowerCase() || proponerUsuario(d.nombre, existentes);
     if (existentes.has(usuario)) throw new Error(`El usuario ${usuario} ya existe`);
     const { sal, hash } = hashClave(d.clave);
-    await this.pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, sal, hash) VALUES ($1,$2,$3,$4,$5,$6)', [
+    await this.pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, parqueos, sal, hash) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
       usuario,
       d.nombre.trim(),
       d.rol,
-      d.parqueoId,
+      d.parqueos?.[0] ?? null,
+      guardarParqueos(d.parqueos),
       sal,
       hash,
     ]);
@@ -102,13 +119,14 @@ export class UsuariosRepository {
     return u;
   }
 
-  async actualizar(usuario: string, d: { nombre?: string; rol?: Rol; parqueoId?: string | null; activo?: boolean; clave?: string }): Promise<Usuario | null> {
+  async actualizar(usuario: string, d: { nombre?: string; rol?: Rol; parqueos?: string[] | null; activo?: boolean; clave?: string }): Promise<Usuario | null> {
     const actual = await this.buscar(usuario);
     if (!actual) return null;
     const { sal, hash } = d.clave ? hashClave(d.clave) : actual;
+    const parqueos = d.parqueos === undefined ? actual.parqueos : d.parqueos;
     await this.pool.query(
-      'UPDATE usuarios SET nombre = $2, rol = $3, parqueo_id = $4, activo = $5, sal = $6, hash = $7, actualizado_en = NOW() WHERE usuario = $1',
-      [actual.usuario, d.nombre?.trim() ?? actual.nombre, d.rol ?? actual.rol, d.parqueoId === undefined ? actual.parqueoId : d.parqueoId, d.activo ?? actual.activo, sal, hash],
+      'UPDATE usuarios SET nombre = $2, rol = $3, parqueo_id = $4, parqueos = $5, activo = $6, sal = $7, hash = $8, actualizado_en = NOW() WHERE usuario = $1',
+      [actual.usuario, d.nombre?.trim() ?? actual.nombre, d.rol ?? actual.rol, parqueos?.[0] ?? null, guardarParqueos(parqueos), d.activo ?? actual.activo, sal, hash],
     );
     const { sal: _s, hash: _h, ...u } = (await this.buscar(actual.usuario))!;
     return u;

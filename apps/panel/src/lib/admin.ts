@@ -9,7 +9,8 @@ export interface Usuario {
   usuario: string;
   nombre: string;
   rol: Rol;
-  parqueoId: string | null;
+  /** Parqueos donde puede trabajar; null es todos. */
+  parqueos: string[] | null;
   activo: boolean;
   creadoEn: string;
 }
@@ -102,8 +103,8 @@ const q = (o: Record<string, string | undefined>) => new URLSearchParams(Object.
 
 export const admin = {
   usuarios: () => llamar<{ usuarios: Usuario[] }>('/admin/usuarios'),
-  crearUsuario: (d: { nombre: string; usuario?: string; rol: Rol; parqueoId: string | null; clave: string }) => llamar<Usuario>('/admin/usuarios', { metodo: 'POST', cuerpo: d }),
-  cambiarUsuario: (usuario: string, d: Partial<Pick<Usuario, 'nombre' | 'rol' | 'parqueoId' | 'activo'>> & { clave?: string }) =>
+  crearUsuario: (d: { nombre: string; usuario?: string; rol: Rol; parqueos: string[] | null; clave: string }) => llamar<Usuario>('/admin/usuarios', { metodo: 'POST', cuerpo: d }),
+  cambiarUsuario: (usuario: string, d: Partial<Pick<Usuario, 'nombre' | 'rol' | 'parqueos' | 'activo'>> & { clave?: string }) =>
     llamar<Usuario>(`/admin/usuarios/${encodeURIComponent(usuario)}`, { metodo: 'PATCH', cuerpo: d }),
   tarifas: (parqueo?: string) =>
     llamar<{

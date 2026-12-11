@@ -1,6 +1,6 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { CLASES_PLACA, TIPOS_VEHICULO, tarifaVigente } from '@rps/tarifas';
-import { TarifasRepository, UsuariosRepository } from '../admin/administracion';
+import { TarifasRepository, trabajaEn, UsuariosRepository } from '../admin/administracion';
 import { cargarParqueos } from '../admin/parqueos';
 import { CajaActual, CajaGuard } from '../comun/auth';
 import { PARQUEOS, type Caja } from '../config';
@@ -22,9 +22,9 @@ export class CatalogosController {
   async obtener(@CajaActual() caja: Caja) {
     await cargarParqueos(this.pool);
     const versiones = await this.tarifas.versiones(caja.parqueoId);
-    // Usuarios que pueden entrar a esta caja: cajeros del parqueo y administradores, activos.
+    // Usuarios que pueden entrar a esta caja: administradores y cajeros asignados a este parqueo (o a todos), activos.
     const usuarios = (await this.usuarios.listarConClave())
-      .filter((u) => u.activo && (u.rol === 'Administrador' || (u.rol === 'Cajero' && u.parqueoId === caja.parqueoId)))
+      .filter((u) => u.activo && (u.rol === 'Administrador' || (u.rol === 'Cajero' && trabajaEn(u, caja.parqueoId))))
       .map((u) => ({ usuario: u.usuario, nombre: u.nombre, rol: u.rol, sal: u.sal, hash: u.hash }));
     return {
       parqueo: PARQUEOS[caja.parqueoId],
