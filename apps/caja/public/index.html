@@ -249,6 +249,10 @@ V.entrada=async()=>{const tf=E.tarifas;
  $('#cam').addEventListener('click',async()=>{const e=await api('GET','/camara/entrada');let p=e?.placa;
   if(!p&&demo){const r=x=>Math.floor(Math.random()*x);const o=['P'+(100000+r(899999)),'M'+(100000+r(899999)),'C'+(10000+r(89999)),'N'+(1000+r(8999)),'P'+(100000+r(899999))];p=o[r(o.length)]}
   if(!p){toast('La cámara de entrada no tiene una lectura reciente','w');return}$('#pl').value=p;read()});
+ /* Lectura automática: si el servicio de placas envía una lectura nueva y el campo está vacío, se llena sola. */
+ let ultLect=0;clearInterval(window.__cam);window.__cam=setInterval(async()=>{if(!$('#pl')){clearInterval(window.__cam);return}
+  let e;try{e=await api('GET','/camara/entrada')}catch{return}if(!e||e.momento<=ultLect)return;const nueva=ultLect>0||Date.now()-e.momento<5000;ultLect=e.momento;
+  if(!nueva||$('#pl').value.trim()||$('#md').open)return;$('#pl').value=e.placa;read();toast(`Cámara de entrada: placa ${e.placa}`);$('#pl').focus()},1500);
  $('#pl').addEventListener('keydown',e=>{if(e.key==='Enter')$('#emit').click()});
  $('#tys').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setT(b.dataset.t)});
  $('#emit').addEventListener('click',async()=>{const pl=$('#pl').value.trim().toUpperCase();

@@ -7,6 +7,7 @@
 # Caja La Octava: http://127.0.0.1:8080  (alopez, cmendez, jrivas, sgomez o admin; contraseña 1234)
 # Caja Cruz Roja: http://127.0.0.1:8081  (mperez, jrivas, sgomez o admin)
 # Panel: http://127.0.0.1:3001  (admin, sgomez o lherrera, contraseña 1234)
+# Cámara de placas: ./scripts/iniciar-camara.sh en otra ventana (lee la cámara de la laptop y llena la placa en la caja).
 # Autorizaciones (anulaciones, cortesías, retiros, cierre con cola): usuario y contraseña de sgomez (supervisora) o admin.
 set -euo pipefail
 

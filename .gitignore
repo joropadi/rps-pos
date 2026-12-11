@@ -13,3 +13,5 @@ coverage/
 impresiones.txt
 respaldos/
 .demo/
+.pytest_cache/
+__pycache__/
