@@ -9,7 +9,7 @@ describe('sesión', () => {
   it('acepta un token válido y rechaza alterados, vencidos o con otro secreto', () => {
     const t = crearToken('admin', SECRETO, 1000);
     expect(verificarToken(t, SECRETO, 1001)?.usuario).toBe('admin');
-    expect(verificarToken(t.replace(/.$/, 'A'), SECRETO, 1001)).toBeNull();
+    expect(verificarToken(t.slice(0, -1) + (t.endsWith('A') ? 'B' : 'A'), SECRETO, 1001)).toBeNull();
     expect(verificarToken(t, SECRETO, 1000 + DURACION_SESION_S + 1)).toBeNull();
     expect(verificarToken(t, 'y'.repeat(40), 1001)).toBeNull();
     expect(verificarToken(undefined, SECRETO)).toBeNull();
@@ -39,5 +39,14 @@ describe('rango de fechas', () => {
   it('respeta un rango válido e ignora uno invertido', () => {
     expect(rangoDesdeParametros({ desde: '2026-12-01', hasta: '2026-12-05' }, ahora)).toEqual({ desde: '2026-12-01', hasta: '2026-12-05' });
     expect(rangoDesdeParametros({ desde: '2026-12-09', hasta: '2026-12-01' }, ahora).desde).toBe(sumarDias('2026-12-01', -29));
+  });
+});
+
+describe('sesión con rol', () => {
+  it('guarda nombre y rol, y rechaza roles que no entran al panel', () => {
+    const t = crearToken({ usuario: 'lherrera', nombre: 'Lucía Herrera', rol: 'Facturación oficina', parqueoId: null }, SECRETO, 1000);
+    expect(verificarToken(t, SECRETO, 1001)).toMatchObject({ usuario: 'lherrera', nombre: 'Lucía Herrera', rol: 'Facturación oficina' });
+    const cajero = crearToken({ usuario: 'alopez', nombre: 'Ana', rol: 'Cajero' as never, parqueoId: 'octava' }, SECRETO, 1000);
+    expect(verificarToken(cajero, SECRETO, 1001)).toBeNull();
   });
 });

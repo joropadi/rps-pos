@@ -14,7 +14,8 @@ export interface OpcionesServidor {
   pinAdmin: string;
   /** Token que usa el servicio de lectura de placas para reportar eventos. */
   tokenCamara: string;
-  usuarios: UsuarioCaja[];
+  /** Usuarios vigentes (de la central o, sin catálogo aún, los de CAJA_USUARIOS). */
+  usuarios: UsuarioCaja[] | (() => UsuarioCaja[]);
   /** Secreto para firmar la sesión del cajero. */
   secretoSesion: string;
   /** Se llama después de cada cierre de caja (por ejemplo, para respaldar la base). */
@@ -61,20 +62,21 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     );
 
   const camaras: Record<'entrada' | 'salida', Evento | null> = { entrada: null, salida: null };
+  const usuarios = () => (typeof o.usuarios === 'function' ? o.usuarios() : o.usuarios);
   const r = express.Router();
 
   // ---------- sesión ----------
   r.get('/sesion', (req, res) => {
     const s = leerSesion(leerCookie(req, COOKIE), o.secretoSesion);
-    const u = s && o.usuarios.find((x) => x.usuario === s.usuario);
+    const u = s && usuarios().find((x) => x.usuario === s.usuario);
     res.json({
       usuario: u ? { usuario: u.usuario, nombre: u.nombre, rol: u.rol } : null,
-      demo: o.demo ? { usuarios: o.usuarios.map((x) => ({ usuario: x.usuario, rol: x.rol })), clave: o.demo.claveUsuarios } : null,
+      demo: o.demo ? { usuarios: usuarios().map((x) => ({ usuario: x.usuario, rol: x.rol })), clave: o.demo.claveUsuarios } : null,
     });
   });
 
   r.post('/login', (req, res) => {
-    const u = verificarUsuario(o.usuarios, String(req.body.usuario ?? ''), String(req.body.clave ?? ''));
+    const u = verificarUsuario(usuarios(), String(req.body.usuario ?? ''), String(req.body.clave ?? ''));
     if (!u) throw new ErrorCaja('CREDENCIALES', 'Usuario o contraseña incorrectos.');
     caja.bitacora(u.nombre, 'Inicio de sesión');
     res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(crearSesion(u.usuario, o.secretoSesion))}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
@@ -93,13 +95,14 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     const placa = String(req.body.placa ?? '').trim().toUpperCase();
     if (!placa) return res.status(400).json({ mensaje: 'Falta la placa' });
     camaras[camara] = { placa, momento: Date.now() };
+    caja.registrarCamara(camara, placa);
     return res.json({ ok: true });
   });
 
   // Todo lo demás requiere sesión.
   r.use((req: ReqSesion, res, next) => {
     const s = leerSesion(leerCookie(req, COOKIE), o.secretoSesion);
-    const u = s && o.usuarios.find((x) => x.usuario === s.usuario);
+    const u = s && usuarios().find((x) => x.usuario === s.usuario);
     if (!u) return res.status(401).json({ codigo: 'SIN_SESION', mensaje: 'Inicie sesión.' });
     req.usuario = u;
     return next();
@@ -113,9 +116,17 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
 
   r.post('/placa/leer', (req, res) => res.json(caja.leerPlaca(String(req.body.placa ?? ''))));
 
-  r.post('/boletos', async (req, res) => {
+  r.post('/boletos', async (req: ReqSesion, res) => {
     const tipo = TIPOS.includes(req.body.tipo) ? (req.body.tipo as TipoVehiculo) : undefined;
-    const b = caja.emitirBoleto({ placa: String(req.body.placa ?? ''), tipo });
+    // Con el parqueo lleno, entra solo con autorización: sesión de administrador o PIN.
+    let autorizadoPor: string | undefined;
+    if (req.body.autorizar) {
+      const pin = String(req.body.pinAdmin ?? '');
+      if (req.usuario!.rol === 'Administrador') autorizadoPor = req.usuario!.nombre;
+      else if (pin && iguales(pin, o.pinAdmin)) autorizadoPor = `Administrador (PIN), cajero ${req.usuario!.nombre}`;
+      else throw new ErrorCaja('PIN_INVALIDO', 'PIN de administrador incorrecto.');
+    }
+    const b = caja.emitirBoleto({ placa: String(req.body.placa ?? ''), tipo, autorizadoPor });
     res.json({ ...b, tiquete: await conQr(b.tiquete), impreso: await imprimir(b.tiquete) });
   });
 
@@ -166,7 +177,7 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ErrorCaja) {
-      const status = err.codigo === 'CREDENCIALES' ? 401 : ['TURNO_ABIERTO', 'YA_DENTRO', 'YA_COBRADO', 'COLA_PENDIENTE'].includes(err.codigo) ? 409 : 400;
+      const status = err.codigo === 'CREDENCIALES' ? 401 : ['TURNO_ABIERTO', 'YA_DENTRO', 'YA_COBRADO', 'COLA_PENDIENTE', 'PARQUEO_LLENO'].includes(err.codigo) ? 409 : 400;
       return res.status(status).json({ codigo: err.codigo, mensaje: err.message, detalle: err.detalle });
     }
     console.error(err);

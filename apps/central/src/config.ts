@@ -7,17 +7,25 @@ export interface Parqueo {
   establecimiento: string;
   puntoVenta: string;
   direccion: string;
+  telefono: string;
   horario: HorarioParqueo;
+  /** Máximo de vehículos que caben a la vez; la caja no emite boletos por encima sin autorización. */
+  capacidad: number;
+  activo: boolean;
 }
 
-export const PARQUEOS: Record<string, Parqueo> = {
+/** Parqueos de arranque; se guardan en la base la primera vez y desde ahí se administran en el panel. */
+export const PARQUEOS_INICIALES: Record<string, Parqueo> = {
   octava: {
     id: 'octava',
     nombre: 'La Octava',
     establecimiento: 'S002',
     puntoVenta: 'P001',
     direccion: '8a. Calle Poniente No. 225, San Salvador',
+    telefono: '2222-0000',
     horario: HORARIO_LA_OCTAVA,
+    capacidad: 150,
+    activo: true,
   },
   cruzroja: {
     id: 'cruzroja',
@@ -25,13 +33,26 @@ export const PARQUEOS: Record<string, Parqueo> = {
     establecimiento: 'S003',
     puntoVenta: 'P001',
     direccion: 'Bo. San Miguelito, 7a. Av. Norte y 17 C.P., San Salvador',
+    telefono: '2222-0000',
     horario: HORARIO_CRUZ_ROJA,
+    capacidad: 60,
+    activo: true,
   },
 };
+
+/**
+ * Registro en memoria de los parqueos, cargado desde la base al arrancar (ver ParqueosRepository)
+ * y actualizado cuando el panel crea o modifica un parqueo.
+ */
+export const PARQUEOS: Record<string, Parqueo> = structuredClone(PARQUEOS_INICIALES);
+
+/** Parqueos activos, en orden de creación. */
+export const parqueosActivos = () => Object.values(PARQUEOS).filter((p) => p.activo);
 
 export interface Caja {
   id: string;
   parqueoId: string;
+  /** Clave en texto para las cajas definidas en CAJAS; vacía para las creadas en el panel (se guarda solo su hash). */
   clave: string;
 }
 
@@ -56,7 +77,6 @@ export function leerCajas(valor: string | undefined): Caja[] {
     .map((s) => {
       const [id, parqueoId, clave] = s.split(':');
       if (!id || !parqueoId || !clave) throw new Error(`CAJAS mal formado: ${s}`);
-      if (!PARQUEOS[parqueoId]) throw new Error(`Parqueo desconocido en CAJAS: ${parqueoId}`);
       return { id, parqueoId, clave };
     });
 }

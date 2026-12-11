@@ -1,9 +1,11 @@
+import { exigir } from '@/lib/acceso';
 import { intentar, reporte } from '@/lib/central';
 import { dinero, fecha, hora } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
 import { Aviso, Encabezado } from '../encabezado';
 
 export default async function Cierres({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
+  await exigir('cierres');
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.cierres(f));
   const turnos = datos?.turnos ?? [];
@@ -14,6 +16,15 @@ export default async function Cierres({ searchParams }: { searchParams: Promise<
       <Aviso error={error} />
       {datos && (
         <div className="card scroll">
+          {datos.abiertos.length > 0 && (
+            <div className="alert" style={{ marginTop: 0 }}>
+              {datos.abiertos.map((a) => (
+                <div key={a.cajaId}>
+                  <b>Turno abierto</b> en {a.parqueo.nombre} ({a.cajaId}): {a.cajero} desde las {hora(a.abiertoEn)}, {a.documentos} cobros por {dinero(a.total)} hasta las {hora(a.reportadoEn)}.
+                </div>
+              ))}
+            </div>
+          )}
           {turnos.length ? (
             <>
               <p style={{ margin: '0 0 10px' }}>

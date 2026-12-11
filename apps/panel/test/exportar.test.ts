@@ -41,7 +41,7 @@ describe('exportación de reportes', () => {
     expect(consulta(f).get('cajero')).toBe('Ana López');
     expect(consulta(leerFiltro({}, ahora)).has('cajero')).toBe(false);
     expect(describirFiltro(f)).toContain('Cajero: Ana López');
-    expect(nombreArchivo(doc, f, 'pdf')).toBe('RPS_Cierres_de_caja_2026-11-11_a_2026-12-10_La_Octava_Ana_Lopez.pdf');
+    expect(nombreArchivo(doc, f, 'pdf')).toBe('RPS_Cierres_de_caja_2026-11-11_a_2026-12-10_octava_Ana_Lopez.pdf');
   });
 
   it('formatea celdas', () => {

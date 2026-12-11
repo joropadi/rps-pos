@@ -7,6 +7,8 @@ import type { Pool } from 'pg';
 import { TARIFAS_RPS_2026, calcularCobro, desglosarIva, type TipoVehiculo } from '@rps/tarifas';
 import { fechaOperacion } from '../comun/fechas';
 import { PARQUEOS } from '../config';
+import { hashClave } from '../admin/administracion';
+import { calcularDocumento, PUNTO_VENTA_OFICINA } from '../oficina/oficina';
 
 function generador(semilla: number) {
   let a = semilla;
@@ -38,6 +40,24 @@ interface Venta {
   fecha: string; perdido: boolean; total: number; gravada: number; iva: number; cajero: string; control: string; codigo: string;
   sello: string; contingencia: boolean; transmitida: string | null;
 }
+
+/** Usuarios de la demo, todos con la contraseña 1234 (igual que la demo aprobada). */
+export const USUARIOS_DEMO = [
+  { usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero', parqueoId: 'octava' },
+  { usuario: 'cmendez', nombre: 'Carlos Méndez', rol: 'Cajero', parqueoId: 'octava' },
+  { usuario: 'jrivas', nombre: 'José Rivas', rol: 'Cajero', parqueoId: 'octava' },
+  { usuario: 'mperez', nombre: 'Marta Pérez', rol: 'Cajero', parqueoId: 'cruzroja' },
+  { usuario: 'lherrera', nombre: 'Lucía Herrera', rol: 'Facturación oficina', parqueoId: null },
+  { usuario: 'admin', nombre: 'Administrador RPS', rol: 'Administrador', parqueoId: null },
+] as const;
+
+const CLIENTES_DEMO = [
+  { nombre: 'Comercial El Roble, S.A. de C.V.', tipo: 'Jurídico', nit: '0614-010190-101-1', nrc: '12345-6', correo: 'facturas@elroble.com.sv', abonado: false },
+  { nombre: 'Transportes Lempa, S.A. de C.V.', tipo: 'Jurídico', nit: '0614-150305-102-3', nrc: '23456-7', correo: 'contabilidad@tlempa.com.sv', abonado: true },
+  { nombre: 'Institución de gobierno (ejemplo)', tipo: 'Gobierno', nit: '0614-010101-001-0', nrc: '', correo: 'ucp@gob.sv', abonado: true },
+  { nombre: 'Juan Carlos Rivas', tipo: 'Persona natural', nit: '0614-120885-103-5', nrc: '', correo: '', abonado: false },
+  { nombre: 'Servicios de vigilancia (sujeto excluido)', tipo: 'Sujeto excluido', nit: '0614-300790-104-8', nrc: '', correo: '', abonado: false },
+] as const;
 
 export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: Date } = {}): Promise<{ ventas: number; turnos: number }> {
   const R = generador(20261210);
@@ -147,6 +167,83 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
       [randomUUID(), t.parqueo, `${t.parqueo}-1`, t.cajero, isoLocal(t.ini), isoLocal(t.fin), t.fecha, 25, t.docs, total, Math.round((25 + total + dif) * 100) / 100, dif],
     );
     turnos++;
+    await pool.query('INSERT INTO bitacora (id, momento, origen, parqueo_id, usuario, accion) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12)', [
+      randomUUID(), isoLocal(t.ini), `caja ${t.parqueo}-1`, t.parqueo, t.cajero, 'Apertura de turno con fondo de $25.00',
+      randomUUID(), isoLocal(t.fin), `caja ${t.parqueo}-1`, t.parqueo, t.cajero, `Cierre de turno: ${t.docs} cobros, $${total.toFixed(2)}, diferencia $${dif.toFixed(2)}`,
+    ]);
+  }
+
+  // Usuarios, tarifa inicial y clientes de oficina.
+  for (const u of USUARIOS_DEMO) {
+    const { sal, hash } = hashClave('1234');
+    await pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, sal, hash) VALUES ($1,$2,$3,$4,$5,$6)', [u.usuario, u.nombre, u.rol, u.parqueoId, sal, hash]);
+  }
+  const inicio = `${fechas[0]}T00:00:00-06:00`;
+  await pool.query('INSERT INTO tarifas (vigente_desde, tabla, creado_por) VALUES ($1,$2,$3)', [inicio, JSON.stringify(TARIFAS_RPS_2026), 'Administrador RPS']);
+  const clientes: { id: string; c: (typeof CLIENTES_DEMO)[number] }[] = [];
+  for (const c of CLIENTES_DEMO) {
+    const id = randomUUID();
+    clientes.push({ id, c });
+    await pool.query('INSERT INTO clientes (id, nombre, tipo, nit, nrc, correo, abonado) VALUES ($1,$2,$3,$4,$5,$6,$7)', [id, c.nombre, c.tipo, c.nit, c.nrc, c.correo, c.abonado]);
+  }
+
+  // Documentos de oficina: mensualidades de abonados, crédito fiscal, sujeto excluido y una nota de crédito.
+  const nOficina: Record<string, number> = {};
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const emitirDemo = async (fecha: string, tipo: 'CCF' | 'FCF' | 'NC' | 'FSE', cli: (typeof clientes)[number], descripcion: string, cantidad: number, precio: number, rel: string | null = null) => {
+    const p = PARQUEOS.octava!;
+    const cod = { CCF: '03', FCF: '01', NC: '05', FSE: '14' }[tipo];
+    const n = (nOficina[cod] = (nOficina[cod] ?? 0) + 1);
+    const control = `DTE-${cod}-${p.establecimiento}${PUNTO_VENTA_OFICINA}-${String(n).padStart(15, '0')}`;
+    const m = calcularDocumento(tipo, cantidad, precio);
+    const momento = isoLocal(enLocal(fecha, 9 + Math.floor(R() * 7), Math.floor(R() * 60)));
+    await pool.query(
+      `INSERT INTO documentos (id, tipo, parqueo_id, cliente_id, cliente_nombre, cliente_nit, cliente_nrc, descripcion, cantidad, precio_unitario,
+         subtotal, iva, total, documento_relacionado, numero_control, codigo_generacion, sello, estado, emitido_por, emitido_en, transmitido_en)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+      [randomUUID(), tipo, 'octava', cli.id, cli.c.nombre, cli.c.nit, cli.c.nrc, descripcion, cantidad, precio, m.subtotal, m.iva, m.total, rel, control,
+        randomUUID().toUpperCase(), `2026${Math.floor(R() * 1e15).toString(16).toUpperCase().padStart(36, '0')}`, 'sellado', 'Lucía Herrera', momento, momento],
+    );
+    return control;
+  };
+  let ultimoCcf = '';
+  for (const fecha of fechas) {
+    const d = new Date(`${fecha}T12:00:00Z`);
+    const dia = d.getUTCDate();
+    const mes = MESES[d.getUTCMonth()];
+    if (dia === 1 || fecha === fechas[0]) {
+      ultimoCcf = await emitirDemo(fecha, 'CCF', clientes[1]!, `Servicio de estacionamiento mensual de ${mes}, 12 espacios para flota, La Octava`, 12, 60);
+      await emitirDemo(fecha, 'FCF', clientes[2]!, `Servicio de estacionamiento para vehículos oficiales de la institución durante ${mes}, según orden de compra y contrato vigente, espacios asignados en La Octava`, 8, 67.8);
+    }
+    if (dia === 15) await emitirDemo(fecha, 'FSE', clientes[4]!, `Servicio de vigilancia nocturna, quincena de ${mes}`, 1, 300);
+    if (R() < 0.12) await emitirDemo(fecha, 'CCF', clientes[0]!, 'Servicio de estacionamiento para clientes, vales canjeados', 40 + Math.floor(R() * 60), 1.5);
+    if (R() < 0.05) await emitirDemo(fecha, 'FCF', clientes[3]!, 'Servicio de estacionamiento mensual, 1 espacio, La Octava', 1, 45);
+    if (dia === 20 && ultimoCcf) await emitirDemo(fecha, 'NC', clientes[1]!, 'Descuento por 2 espacios no utilizados en el mes', 2, 60, ultimoCcf);
+  }
+
+  // Lecturas de cámara de las últimas dos semanas y casos de fuga en todo el período.
+  const camaras: unknown[][] = [];
+  const corte = fechas[Math.max(0, fechas.length - 14)]!;
+  for (const v of ventas) {
+    if (v.fecha < corte) continue;
+    camaras.push([randomUUID(), v.parqueo, `${v.parqueo}-1`, 'entrada', R() < 0.004 ? v.placa.slice(0, -1) + ((Number(v.placa.at(-1)) + 3) % 10) : v.placa, v.entrada]);
+    camaras.push([randomUUID(), v.parqueo, `${v.parqueo}-1`, 'salida', v.placa, v.salida]);
+  }
+  for (const fecha of fechas) {
+    for (const parqueoId of ['octava', 'cruzroja'] as const) {
+      if (R() > (parqueoId === 'octava' ? 0.35 : 0.12)) continue;
+      const ms = enLocal(fecha, 8 + Math.floor(R() * 10), Math.floor(R() * 60));
+      const placa = `P${100000 + Math.floor(R() * 899999)}`;
+      camaras.push([randomUUID(), parqueoId, `${parqueoId}-1`, 'entrada', placa, isoLocal(ms)]);
+      if (R() < 0.55) camaras.push([randomUUID(), parqueoId, `${parqueoId}-1`, 'salida', placa, isoLocal(ms + (30 + R() * 180) * 60_000)]);
+    }
+  }
+  for (let i = 0; i < camaras.length; i += 500) {
+    const lote = camaras.slice(i, i + 500);
+    await pool.query(
+      `INSERT INTO camaras (id, parqueo_id, caja_id, camara, placa, momento) VALUES ${lote.map((_, k) => `(${[1, 2, 3, 4, 5, 6].map((j) => `$${k * 6 + j}`).join(',')})`).join(',')}`,
+      lote.flat(),
+    );
   }
   return { ventas: ventas.length, turnos };
 }

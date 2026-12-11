@@ -5,7 +5,7 @@
 #   ./scripts/iniciar-demo.sh
 #
 # Caja:  http://127.0.0.1:8080  (alopez, cmendez, jrivas o admin con contraseña 1234; PIN de administrador 4321)
-# Panel: http://127.0.0.1:3001  (usuario admin, clave Clave-Demo-2026)
+# Panel: http://127.0.0.1:3001  (admin o lherrera, contraseña 1234)
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -90,15 +90,15 @@ for _ in $(seq 1 180); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null
 PIDS+=($!)
 
 PORT=3001 HOSTNAME=127.0.0.1 CENTRAL_URL=http://127.0.0.1:3000 CENTRAL_ADMIN_KEY=local-admin \
-  SESION_SECRETO="$(cat .demo/secreto)" PANEL_USUARIOS="$(cat .demo/usuarios)" \
+  SESION_SECRETO="$(cat .demo/secreto)" PANEL_USUARIOS="$(cat .demo/usuarios)" MODO_DEMO=true CLAVE_DEMO=1234 \
   node "$STANDALONE/server.js" > "$LOGS/panel.log" 2>&1 &
 PIDS+=($!)
 
 sleep 3
 echo
 echo "Listo:"
-echo "  Caja:  http://127.0.0.1:8080   (usuarios alopez, cmendez, jrivas o admin; contraseña 1234; PIN de administrador 4321)"
-echo "  Panel: http://127.0.0.1:3001   (usuario: admin  clave: Clave-Demo-2026)"
+echo "  Caja:  http://127.0.0.1:8080   (alopez, cmendez, jrivas o admin; contraseña 1234; PIN de administrador 4321)"
+echo "  Panel: http://127.0.0.1:3001   (admin = administración, lherrera = oficina; contraseña 1234)"
 echo "  Tiquetes impresos: .demo/impresiones.txt   Registros: .demo/logs/"
 echo
 echo "La API central usa base en memoria con 3 meses de datos ficticios; lo que registre se borra al detener la demo."

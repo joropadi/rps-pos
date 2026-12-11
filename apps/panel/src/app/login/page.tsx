@@ -1,13 +1,21 @@
+import { admin } from '@/lib/admin';
 import { FormularioLogin } from './formulario';
 
-export default function Login() {
+export const dynamic = 'force-dynamic';
+
+export default async function Login() {
+  // En modo demo se listan los usuarios de prueba, como en la demo aprobada.
+  const demo =
+    process.env.MODO_DEMO === 'true'
+      ? (await admin.usuarios().catch(() => ({ usuarios: [] }))).usuarios.filter((u) => u.activo && u.rol !== 'Cajero').map((u) => ({ usuario: u.usuario, rol: u.rol }))
+      : null;
   return (
     <div id="login">
       <div className="lg-art">
         <img src="/logo.png" alt="Republic Parking System de Centro América" width={124} height={84} />
         <div>
           <h2>Sistema de parqueo y facturación electrónica</h2>
-          <p>Reportes de ventas, cierres de caja y facturación DTE de La Octava y Cruz Roja.</p>
+          <p>Facturación de oficina, reportes de ventas y cierres de caja, y administración de tarifas, usuarios y parqueos.</p>
         </div>
         <svg className="bars" viewBox="0 0 200 140" aria-hidden="true">
           <g fill="none" stroke="#fff" strokeWidth="3">
@@ -19,7 +27,7 @@ export default function Login() {
         </svg>
       </div>
       <div className="lg-form">
-        <FormularioLogin />
+        <FormularioLogin demo={demo} clave={process.env.CLAVE_DEMO ?? ''} />
       </div>
     </div>
   );

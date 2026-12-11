@@ -16,7 +16,7 @@ describe('filtro de periodo', () => {
   });
 
   it('usa 30 días y ambos parqueos por defecto, y separa el parqueo en la consulta', () => {
-    const f = leerFiltro({ periodo: 'inventado', parqueo: 'otro' }, ahora);
+    const f = leerFiltro({ periodo: 'inventado', parqueo: 'Otro Parqueo!' }, ahora);
     expect(f).toMatchObject({ periodo: '30', parqueo: 'ambos', desde: '2026-11-11' });
     expect(consulta(f).has('parqueo')).toBe(false);
     expect(consulta(leerFiltro({ parqueo: 'octava' }, ahora)).get('parqueo')).toBe('octava');

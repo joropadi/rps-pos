@@ -1,6 +1,12 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import type { Pool } from 'pg';
+import { AdminController } from './admin/admin.controller';
+import { BitacoraRepository, TarifasRepository, UsuariosRepository } from './admin/administracion';
+import { ParqueosRepository } from './admin/parqueos';
 import { CatalogosController } from './catalogos/catalogos.controller';
+import { OficinaController } from './oficina/oficina.controller';
+import { OficinaRepository } from './oficina/oficina';
+import { CamarasRepository, EstadoCajasRepository, SyncCajaController } from './ventas/estado-cajas';
 import { AdminGuard, CajaGuard } from './comun/auth';
 import { CONFIG, type Config } from './config';
 import { POOL } from './db/db';
@@ -23,13 +29,20 @@ export class AppModule {
   static con(config: Config, pool: Pool, motor: MotorDte = crearMotorDte(config)): DynamicModule {
     return {
       module: AppModule,
-      controllers: [SaludController, SyncController, SyncTurnosController, DteController, CatalogosController, ReportesController],
+      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, AdminController, OficinaController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: POOL, useValue: pool },
         { provide: MotorDte, useValue: motor },
         VentasRepository,
         TurnosRepository,
+        UsuariosRepository,
+        TarifasRepository,
+        BitacoraRepository,
+        ParqueosRepository,
+        OficinaRepository,
+        EstadoCajasRepository,
+        CamarasRepository,
         CajaGuard,
         AdminGuard,
       ],

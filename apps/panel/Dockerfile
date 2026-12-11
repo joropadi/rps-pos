@@ -8,7 +8,9 @@ COPY packages/tarifas/package.json packages/tarifas/
 COPY apps/central/package.json apps/central/
 COPY apps/caja/package.json apps/caja/
 COPY apps/panel/package.json apps/panel/
-RUN npm ci --workspace @rps/panel --include-workspace-root
+RUN npm ci --workspace @rps/panel --workspace @rps/tarifas --include-workspace-root
+COPY packages/tarifas packages/tarifas
+RUN npm run build -w @rps/tarifas
 COPY apps/panel apps/panel
 RUN npm run build -w @rps/panel
 

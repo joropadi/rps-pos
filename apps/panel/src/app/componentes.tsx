@@ -33,7 +33,7 @@ function useTema(): string {
 export interface Serie {
   nombre: string;
   valores: (number | null)[];
-  color: 's1' | 's2';
+  color: 's1' | 's2' | 's3' | 's4';
 }
 
 export function Grafico({ tipo, etiquetas, series, formato }: { tipo: 'line' | 'bar'; etiquetas: string[]; series: Serie[]; formato: 'dinero' | 'numero' }) {
@@ -95,6 +95,7 @@ export function Filtros({
   parqueo,
   cajeros,
   cajero,
+  sinCajero,
   children,
 }: {
   periodos: { valor: string; etiqueta: string }[];
@@ -103,6 +104,8 @@ export function Filtros({
   parqueo: string;
   cajeros: string[];
   cajero: string;
+  /** Reportes donde el cajero no aplica (por ejemplo, control de fugas). */
+  sinCajero?: boolean;
   children?: ReactNode;
 }) {
   const router = useRouter();
@@ -132,7 +135,7 @@ export function Filtros({
           ))}
         </select>
       </label>
-      <label className="fld">
+      {!sinCajero && <label className="fld">
         Cajero
         <select value={cajero} onChange={(e) => cambiar('cajero', e.target.value)}>
           <option value="">Todos los cajeros</option>
@@ -141,7 +144,7 @@ export function Filtros({
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
-      </label>
+      </label>}
       {children}
     </div>
   );
@@ -207,21 +210,31 @@ const ICONOS: Record<string, string> = {
   fugas: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   libro: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
   salud: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  factura: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+  documentos: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  clientes: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 11h6M19 8v6"/>',
+  tarifas: '<path d="M3 12l9-9h7v7l-9 9z"/><circle cx="15.5" cy="8.5" r="1.5"/>',
+  usuarios: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6"/>',
+  parqueos: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M10 17V8h3a2.5 2.5 0 0 1 0 5h-3"/>',
+  bitacora: '<path d="M12 8v4l3 3"/><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
 };
 
 const MENU = [
+  ['Oficina', [['factura', 'Facturación detallada'], ['documentos', 'Documentos emitidos'], ['clientes', 'Clientes']]],
   ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['cierres', 'Cierres de caja'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas']]],
-  ['Sistema', [['salud', 'Estado del sistema']]],
+  ['Administración', [['tarifas', 'Tarifas'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
 ] as const;
 
-export function Menu() {
+export function Menu({ permitidas }: { permitidas: string[] }) {
   const ruta = usePathname();
   const params = useSearchParams();
   // Conserva el periodo y el parqueo al cambiar de reporte.
   const q = params.toString() ? `?${params}` : '';
   return (
     <nav>
-      {MENU.map(([grupo, items]) => (
+      {MENU.map(([grupo, todos]) => {
+        const items = todos.filter(([id]) => permitidas.includes(id));
+        return items.length ? (
         <div key={grupo}>
           <h4>{grupo}</h4>
           {items.map(([id, nombre]) => (
@@ -231,7 +244,8 @@ export function Menu() {
             </a>
           ))}
         </div>
-      ))}
+        ) : null;
+      })}
     </nav>
   );
 }
@@ -240,7 +254,9 @@ const ICONO_DESCARGA = 'M12 3v12M7 10l5 5 5-5M4 19h16';
 
 /** Botones de descarga del reporte con los filtros activos. */
 export function Descargas({ reporte, consulta }: { reporte: string; consulta: string }) {
-  const href = (formato: 'pdf' | 'xlsx') => `/exportar/${reporte}?${consulta}&formato=${formato}`;
+  const params = useSearchParams();
+  const extra = ['tipo', 'usuario'].filter((k) => params.get(k)).map((k) => `&${k}=${encodeURIComponent(params.get(k)!)}`).join('');
+  const href = (formato: 'pdf' | 'xlsx') => `/exportar/${reporte}?${consulta}${extra}&formato=${formato}`;
   return (
     <div className="descargas">
       {(['pdf', 'xlsx'] as const).map((f) => (
@@ -252,5 +268,32 @@ export function Descargas({ reporte, consulta }: { reporte: string; consulta: st
         </a>
       ))}
     </div>
+  );
+}
+
+/** Filtro adicional que se guarda en la URL (por ejemplo, usuario de la bitácora o tipo de documento). */
+export function SelectParametro({ nombre, etiqueta, valor, opciones, todos }: { nombre: string; etiqueta: string; valor: string; opciones: { valor: string; etiqueta: string }[]; todos: string }) {
+  const router = useRouter();
+  const ruta = usePathname();
+  const params = useSearchParams();
+  return (
+    <label className="fld">
+      {etiqueta}
+      <select
+        value={valor}
+        onChange={(e) => {
+          const p = new URLSearchParams(params.toString());
+          if (e.target.value) p.set(nombre, e.target.value);
+          else p.delete(nombre);
+          router.push(`${ruta}?${p}`);
+        }}
+      >
+        <option value="">{todos}</option>
+        {valor && !opciones.some((o) => o.valor === valor) && <option value={valor}>{valor}</option>}
+        {opciones.map((o) => (
+          <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+        ))}
+      </select>
+    </label>
   );
 }

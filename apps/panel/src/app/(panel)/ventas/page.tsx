@@ -1,5 +1,6 @@
-import { intentar, reporte } from '@/lib/central';
-import { COLOR_PARQUEO, dinero, dineroKpi, entero, fechaCorta } from '@/lib/formato';
+import { exigir } from '@/lib/acceso';
+import { coloresParqueos, intentar, reporte } from '@/lib/central';
+import { dinero, dineroKpi, entero, fechaCorta } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
 import { Grafico } from '../../componentes';
 import { Aviso, Encabezado } from '../encabezado';
@@ -7,7 +8,9 @@ import { Aviso, Encabezado } from '../encabezado';
 const CORTO: Record<string, string> = { moto: 'Moto', liviano: 'V. liviano', camion_pequeno: 'Camión ≤5 ton', camion_grande: 'Camión ≥6 ton' };
 
 export default async function PanelVentas({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
+  await exigir('ventas');
   const f = leerFiltro(await searchParams);
+  const color = await coloresParqueos();
   const { datos, error } = await intentar(() => reporte.resumen(f));
   const ps = datos?.parqueos ?? [];
   return (
@@ -20,7 +23,7 @@ export default async function PanelVentas({ searchParams }: { searchParams: Prom
             {ps.map(({ parqueo, kpis: k }) => (
               <div className="card" key={parqueo.id}>
                 <h3>
-                  <i style={{ background: `var(--${COLOR_PARQUEO[parqueo.id]})` }} />
+                  <i style={{ background: `var(--${color(parqueo.id)})` }} />
                   {parqueo.nombre}
                 </h3>
                 <div className="kv">
@@ -61,7 +64,7 @@ export default async function PanelVentas({ searchParams }: { searchParams: Prom
                 tipo="line"
                 formato="dinero"
                 etiquetas={ps[0]?.porDia.map((d) => fechaCorta(d.fecha)) ?? []}
-                series={ps.map((p) => ({ nombre: p.parqueo.nombre, color: COLOR_PARQUEO[p.parqueo.id]!, valores: p.porDia.map((d) => (d.documentos ? d.total : null)) }))}
+                series={ps.map((p) => ({ nombre: p.parqueo.nombre, color: color(p.parqueo.id), valores: p.porDia.map((d) => (d.documentos ? d.total : null)) }))}
               />
             </div>
             <div className="card ch">
@@ -71,7 +74,7 @@ export default async function PanelVentas({ searchParams }: { searchParams: Prom
                 tipo="bar"
                 formato="dinero"
                 etiquetas={ps[0]?.porTipo.map((t) => CORTO[t.tipo] ?? t.nombre) ?? []}
-                series={ps.map((p) => ({ nombre: p.parqueo.nombre, color: COLOR_PARQUEO[p.parqueo.id]!, valores: p.porTipo.map((t) => t.total) }))}
+                series={ps.map((p) => ({ nombre: p.parqueo.nombre, color: color(p.parqueo.id), valores: p.porTipo.map((t) => t.total) }))}
               />
             </div>
           </div>

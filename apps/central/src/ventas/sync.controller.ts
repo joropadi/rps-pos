@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
-import { TARIFAS_RPS_2026, calcularCobro, desglosarIva } from '@rps/tarifas';
+import { calcularCobro, desglosarIva, tarifaVigente } from '@rps/tarifas';
+import { TarifasRepository } from '../admin/administracion';
 import { CajaActual, CajaGuard } from '../comun/auth';
 import { fechaOperacion } from '../comun/fechas';
 import { ZodPipe } from '../comun/zod.pipe';
@@ -18,7 +19,10 @@ export interface RespuestaSync {
 @Controller('sync')
 @UseGuards(CajaGuard)
 export class SyncController {
-  constructor(private readonly ventas: VentasRepository) {}
+  constructor(
+    private readonly ventas: VentasRepository,
+    private readonly tarifas: TarifasRepository,
+  ) {}
 
   /**
    * Recibe un lote de ventas de una caja. Es idempotente: la caja puede
@@ -30,16 +34,17 @@ export class SyncController {
     const parqueo = PARQUEOS[caja.parqueoId]!;
     const apertura = Number(parqueo.horario.abre.slice(0, 2));
     const observadas: RespuestaSync['observadas'] = [];
+    const versiones = await this.tarifas.versiones();
 
     const registros: VentaRegistro[] = lote.ventas.map((v) => {
-      // PENDIENTE: usar la tabla de tarifas vigente a la fecha de entrada cuando existan varias.
+      // Cada boleto se verifica con la tabla vigente a su hora de entrada.
       const calculado = calcularCobro({
         tipo: v.tipo,
         entrada: v.entrada,
         salida: v.salida,
         boletoPerdido: v.boletoPerdido,
         horario: parqueo.horario,
-        tabla: TARIFAS_RPS_2026,
+        tabla: tarifaVigente(versiones, v.entrada),
       }).total;
       const observada = Math.round(calculado * 100) !== Math.round(v.total * 100);
       if (observada) observadas.push({ id: v.id, total: v.total, totalCalculado: calculado });

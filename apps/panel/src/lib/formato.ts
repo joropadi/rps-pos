@@ -15,4 +15,5 @@ export function fechaHora(iso: string): string {
   return `${fecha(d)} ${d.slice(11, 16)}`;
 }
 export const hora = (iso: string) => new Date(new Date(iso).getTime() + OFFSET_MS).toISOString().slice(11, 16);
-export const COLOR_PARQUEO: Record<string, 's1' | 's2'> = { octava: 's1', cruzroja: 's2' };
+/** Color de serie de cada parqueo según su posición: s1, s2, s3, s4 y se repite. */
+export const colorParqueo = (indice: number) => (['s1', 's2', 's3', 's4'] as const)[indice % 4]!;

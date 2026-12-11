@@ -10,7 +10,10 @@ import {
   type ResultadoCobro,
   type TablaTarifas,
   type TipoVehiculo,
+  type VersionTarifas,
+  tarifaVigente,
 } from '@rps/tarifas';
+import type { UsuarioCaja } from './usuarios';
 import { SinConexion, type ClienteCentral, type TurnoParaCentral, type VentaParaCentral } from './central';
 import { siguienteCorrelativo, transaccion, type Db } from './db';
 import { anioLocal, isoLocal } from './tiempo';
@@ -23,6 +26,9 @@ export interface ParqueoLocal {
   puntoVenta: string;
   direccion: string;
   horario: HorarioParqueo;
+  telefono?: string;
+  /** Máximo de vehículos dentro; sin dato no se limita. */
+  capacidad?: number;
 }
 
 export interface OpcionesCaja {
@@ -116,8 +122,35 @@ export class Caja {
     this.reloj = o.reloj ?? (() => new Date());
   }
 
+  /** Datos del parqueo: los últimos descargados de la central o los de arranque. */
+  get parqueo(): ParqueoLocal {
+    const r = this.db.prepare("SELECT valor FROM config WHERE clave = 'parqueo'").get() as { valor: string } | undefined;
+    const guardado = r ? (JSON.parse(r.valor) as ParqueoLocal) : null;
+    return guardado && guardado.id === this.o.parqueo.id ? guardado : this.o.parqueo;
+  }
+
   private get emisor(): DatosEmisor {
-    return { nombreParqueo: this.o.parqueo.nombre, direccion: this.o.parqueo.direccion };
+    return { nombreParqueo: this.parqueo.nombre, direccion: this.parqueo.direccion };
+  }
+
+  private config<T>(clave: string): T | null {
+    const r = this.db.prepare('SELECT valor FROM config WHERE clave = ?').get(clave) as { valor: string } | undefined;
+    return r ? (JSON.parse(r.valor) as T) : null;
+  }
+
+  private guardarConfig(clave: string, valor: unknown) {
+    this.db.prepare('INSERT INTO config (clave, valor) VALUES (?, ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor').run(clave, JSON.stringify(valor));
+  }
+
+  /** Usuarios descargados de la central (cajeros de este parqueo y administradores). */
+  usuarios(): UsuarioCaja[] {
+    return this.config<UsuarioCaja[]>('usuarios') ?? [];
+  }
+
+  /** Tabla con la que se cobra un boleto: la vigente a su hora de entrada. */
+  tarifaPara(entrada: string): TablaTarifas {
+    const versiones = this.config<VersionTarifas[]>('versionesTarifas');
+    return versiones?.length ? tarifaVigente(versiones, entrada, this.tarifas()) : this.tarifas();
   }
 
   private ahora(): string {
@@ -140,11 +173,19 @@ export class Caja {
 
   async actualizarCatalogos(): Promise<boolean> {
     try {
-      const cat = (await this.o.central.catalogos()) as { tarifas?: TablaTarifas };
+      const cat = (await this.o.central.catalogos()) as {
+        tarifas?: TablaTarifas;
+        versionesTarifas?: VersionTarifas[];
+        usuarios?: UsuarioCaja[];
+        parqueo?: ParqueoLocal;
+      };
       if (!cat.tarifas) return false;
-      this.db
-        .prepare("INSERT INTO config (clave, valor) VALUES ('tarifas', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor")
-        .run(JSON.stringify(cat.tarifas));
+      transaccion(this.db, () => {
+        this.guardarConfig('tarifas', cat.tarifas);
+        if (cat.versionesTarifas) this.guardarConfig('versionesTarifas', cat.versionesTarifas);
+        if (cat.usuarios) this.guardarConfig('usuarios', cat.usuarios);
+        if (cat.parqueo && cat.parqueo.id === this.o.parqueo.id) this.guardarConfig('parqueo', cat.parqueo);
+      });
       return true;
     } catch {
       return false;
@@ -198,8 +239,16 @@ export class Caja {
     return leerPlaca(placa);
   }
 
-  emitirBoleto(datos: { placa: string; tipo?: TipoVehiculo }): { boleto: Boleto; lectura: LecturaPlaca; qr: string; tiquete: Tiquete } {
+  emitirBoleto(datos: { placa: string; tipo?: TipoVehiculo; autorizadoPor?: string }): { boleto: Boleto; lectura: LecturaPlaca; qr: string; tiquete: Tiquete } {
     const turno = this.exigirTurno();
+    const capacidad = this.parqueo.capacidad;
+    if (capacidad) {
+      const dentroAhora = (this.db.prepare("SELECT COUNT(*) AS n FROM boletos WHERE estado = 'dentro'").get() as { n: number }).n;
+      if (dentroAhora >= capacidad && !datos.autorizadoPor) {
+        throw new ErrorCaja('PARQUEO_LLENO', `Parqueo lleno: ${dentroAhora} de ${capacidad} espacios ocupados. Se necesita autorización del administrador para emitir otro boleto.`, { dentro: dentroAhora, capacidad });
+      }
+      if (dentroAhora >= capacidad) this.bitacora(datos.autorizadoPor!, `Entrada autorizada con el parqueo lleno (${dentroAhora} de ${capacidad}), placa ${datos.placa.toUpperCase()}`);
+    }
     const lectura = leerPlaca(datos.placa);
     if (!lectura.texto) throw new ErrorCaja('DATOS', 'Ingrese la placa.');
     const tipo = datos.tipo ?? (lectura.accion === 'ninguna' ? lectura.definicion?.tipoSugerido ?? undefined : undefined);
@@ -220,7 +269,7 @@ export class Caja {
       return b;
     });
     const qr = `${boleto.numero}.${boleto.placa}.${this.firmar(boleto.numero, boleto.placa)}`;
-    const tabla = this.tarifas();
+    const tabla = this.tarifaPara(boleto.entrada);
     const tiquete = tiqueteBoleto(this.emisor, {
       ...boleto,
       qr,
@@ -256,8 +305,8 @@ export class Caja {
       entrada: b.entrada,
       salida,
       boletoPerdido: opciones.boletoPerdido,
-      horario: this.o.parqueo.horario,
-      tabla: this.tarifas(),
+      horario: this.parqueo.horario,
+      tabla: this.tarifaPara(b.entrada),
     });
     return { boleto: b, cobro, salida };
   }
@@ -299,7 +348,7 @@ export class Caja {
       const n = siguienteCorrelativo(this.db, 'dte-contingencia');
       dte = {
         estado: 'contingencia',
-        numeroControl: `DTE-01-${this.o.parqueo.establecimiento}${this.o.parqueo.puntoVenta}-9${String(n).padStart(14, '0')}`,
+        numeroControl: `DTE-01-${this.parqueo.establecimiento}${this.parqueo.puntoVenta}-9${String(n).padStart(14, '0')}`,
         codigoGeneracion: randomUUID().toUpperCase(),
         sello: null,
       };
@@ -386,6 +435,64 @@ export class Caja {
   }
 
   /** Sube a la central los cortes de caja cerrados que aún no envió. */
+  // ---------- cámaras, bitácora y estado ----------
+
+  /** Guarda una lectura de placa de cámara para el control de fugas de la central. */
+  registrarCamara(camara: 'entrada' | 'salida', placa: string): void {
+    this.db.prepare('INSERT INTO camaras (id, camara, placa, momento) VALUES (?, ?, ?, ?)').run(randomUUID(), camara, placa.toUpperCase(), this.ahora());
+  }
+
+  async sincronizarCamaras(): Promise<number> {
+    if (!this.o.central.sincronizarCamaras) return 0;
+    const filas = this.db.prepare('SELECT id, camara, placa, momento FROM camaras WHERE sincronizada = 0 ORDER BY momento LIMIT 500').all() as {
+      id: string; camara: string; placa: string; momento: string;
+    }[];
+    if (!filas.length) return 0;
+    try {
+      await this.o.central.sincronizarCamaras(filas);
+    } catch (e) {
+      if (e instanceof SinConexion) return 0;
+      throw e;
+    }
+    transaccion(this.db, () => filas.forEach((f) => this.db.prepare('UPDATE camaras SET sincronizada = 1 WHERE id = ?').run(f.id)));
+    return filas.length;
+  }
+
+  async sincronizarBitacora(): Promise<number> {
+    if (!this.o.central.sincronizarBitacora) return 0;
+    const filas = this.db.prepare('SELECT id, momento, usuario, accion FROM bitacora WHERE sincronizada = 0 ORDER BY id LIMIT 500').all() as {
+      id: number; momento: string; usuario: string; accion: string;
+    }[];
+    if (!filas.length) return 0;
+    try {
+      await this.o.central.sincronizarBitacora(filas.map((f) => ({ ...f, id: String(f.id) })));
+    } catch (e) {
+      if (e instanceof SinConexion) return 0;
+      throw e;
+    }
+    transaccion(this.db, () => filas.forEach((f) => this.db.prepare('UPDATE bitacora SET sincronizada = 1 WHERE id = ?').run(f.id)));
+    return filas.length;
+  }
+
+  /** Informa a la central el turno abierto, la cola y los vehículos dentro (para el panel). */
+  async enviarEstado(): Promise<boolean> {
+    if (!this.o.central.enviarEstado) return false;
+    const e = this.estado();
+    const placas = (this.db.prepare("SELECT placa FROM boletos WHERE estado = 'dentro'").all() as { placa: string }[]).map((x) => x.placa);
+    try {
+      await this.o.central.enviarEstado({
+        turno: e.turno ? { cajero: e.turno.cajero, abiertoEn: e.turno.abiertoEn, documentos: e.ventasTurno.documentos, total: e.ventasTurno.totalC / 100 } : null,
+        colaContingencia: e.colaContingencia,
+        vehiculosDentro: e.vehiculosDentro,
+        placasDentro: placas,
+      });
+      return true;
+    } catch (e2) {
+      if (e2 instanceof SinConexion) return false;
+      throw e2;
+    }
+  }
+
   async sincronizarTurnos(): Promise<number> {
     const filas = this.db.prepare('SELECT id FROM turnos WHERE cerrado_en IS NOT NULL AND sincronizado = 0 ORDER BY cerrado_en LIMIT 100').all() as { id: string }[];
     if (!filas.length) return 0;
@@ -497,7 +604,8 @@ export class Caja {
     const pend = this.db.prepare("SELECT COUNT(*) AS n FROM ventas WHERE sincronizada = 0").get() as { n: number };
     return {
       cajaId: this.o.cajaId,
-      parqueo: this.o.parqueo,
+      parqueo: this.parqueo,
+      capacidad: this.parqueo.capacidad ?? null,
       turno: this.turnoAbierto(),
       vehiculosDentro: (this.db.prepare("SELECT COUNT(*) AS n FROM boletos WHERE estado = 'dentro'").get() as { n: number }).n,
       colaContingencia: this.colaContingencia().length,

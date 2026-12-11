@@ -3,8 +3,17 @@ import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 export const COOKIE_SESION = 'rps_sesion';
 export const DURACION_SESION_S = 8 * 3600;
 
-export interface Sesion {
+export const ROLES_PANEL = ['Administrador', 'Facturación oficina', 'Consulta'] as const;
+export type RolPanel = (typeof ROLES_PANEL)[number];
+
+export interface DatosSesion {
   usuario: string;
+  nombre: string;
+  rol: RolPanel;
+  parqueoId: string | null;
+}
+
+export interface Sesion extends DatosSesion {
   /** Expiración en segundos desde 1970. */
   exp: number;
 }
@@ -17,8 +26,9 @@ function exigirSecreto(secreto: string | undefined): string {
   return secreto;
 }
 
-export function crearToken(usuario: string, secreto: string | undefined, ahoraS = Math.floor(Date.now() / 1000)): string {
-  const datos = b64(JSON.stringify({ usuario, exp: ahoraS + DURACION_SESION_S } satisfies Sesion));
+export function crearToken(quien: string | DatosSesion, secreto: string | undefined, ahoraS = Math.floor(Date.now() / 1000)): string {
+  const d: DatosSesion = typeof quien === 'string' ? { usuario: quien, nombre: quien, rol: 'Administrador', parqueoId: null } : quien;
+  const datos = b64(JSON.stringify({ ...d, exp: ahoraS + DURACION_SESION_S } satisfies Sesion));
   return `${datos}.${firma(datos, exigirSecreto(secreto))}`;
 }
 
@@ -31,7 +41,8 @@ export function verificarToken(token: string | undefined, secreto: string | unde
   if (esperada.length !== recibida.length || !timingSafeEqual(esperada, recibida)) return null;
   try {
     const s = JSON.parse(Buffer.from(datos, 'base64url').toString()) as Sesion;
-    return typeof s.usuario === 'string' && s.exp > ahoraS ? s : null;
+    if (typeof s.usuario !== 'string' || !(s.exp > ahoraS) || !ROLES_PANEL.includes(s.rol)) return null;
+    return { ...s, nombre: s.nombre || s.usuario, parqueoId: s.parqueoId ?? null };
   } catch {
     return null;
   }

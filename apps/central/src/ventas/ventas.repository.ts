@@ -153,7 +153,7 @@ export class VentasRepository {
       filtro += ` AND cajero = $${params.length}`;
     }
     const r = await this.pool.query(
-      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, entrada, salida, total, gravada, iva,
+      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, placa, entrada, salida, total, gravada, iva,
               boleto_perdido, observada, emitida_en_contingencia, transmitida_en, dte_estado, dte_numero_control
          FROM ventas WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}`,
       params,
@@ -164,6 +164,7 @@ export class VentasRepository {
       fecha: fecha(x.fecha_operacion),
       tipo: x.tipo_vehiculo,
       cajero: x.cajero,
+      placa: x.placa,
       entrada: new Date(x.entrada).getTime(),
       salida: new Date(x.salida).getTime(),
       total: num(x.total),
@@ -185,6 +186,7 @@ export interface FilaReporte {
   fecha: string;
   tipo: string;
   cajero: string;
+  placa: string;
   entrada: number;
   salida: number;
   total: number;

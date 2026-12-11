@@ -135,7 +135,7 @@ function go(){const id=location.hash.slice(1);const v=V[id]?id:(E.turno?'entrada
 function cajaTop(cur){const t=E.turno,q=E.colaContingencia,ok=haciendaOk();
  const stp=[['apertura','Apertura','F1'],['entrada','Entrada','F2'],['salida','Salida y cobro','F4'],['cierre','Cierre','F8']];
  return `<div class="steps">${stp.map(([id,n,k],i)=>`<a href="#${id}" class="${id===cur?'on':''}${(i===0&&t)?' done':''}"><i>${i===0&&t?'✓':i+1}</i>${n} <kbd>${k}</kbd></a>`).join('')}</div>`+
- (t?`<div class="shift"><div><span>Cajero</span><b>${esc(t.cajero)}</b></div><div><span>Turno desde</span><b>${fh(t.abiertoEn)}</b></div><div><span>Cobros del turno</span><b>${E.ventasTurno.documentos}</b></div><div><span>Vendido</span><b>${c2(E.ventasTurno.totalC)}</b></div><div><span>Efectivo en caja</span><b>${c2(E.ventasTurno.totalC+t.fondoC)}</b></div><div><span>Vehículos dentro</span><b>${E.vehiculosDentro}</b></div><div><span>Hacienda</span><b><i class="dot${ok?'':' off'}"></i>${ok?'En línea':'Sin respuesta'}</b>${q?`<span style="color:var(--bad)">${q} en cola</span>`:''}</div></div>`:'')}
+ (t?`<div class="shift"><div><span>Cajero</span><b>${esc(t.cajero)}</b></div><div><span>Turno desde</span><b>${fh(t.abiertoEn)}</b></div><div><span>Cobros del turno</span><b>${E.ventasTurno.documentos}</b></div><div><span>Vendido</span><b>${c2(E.ventasTurno.totalC)}</b></div><div><span>Efectivo en caja</span><b>${c2(E.ventasTurno.totalC+t.fondoC)}</b></div><div><span>Vehículos dentro</span><b${E.capacidad&&E.vehiculosDentro>=E.capacidad?' style="color:var(--bad)"':''}>${E.vehiculosDentro}${E.capacidad?` <small style="font-weight:400;font-size:14px">de ${E.capacidad}</small>`:''}</b>${E.capacidad&&E.vehiculosDentro>=E.capacidad?'<span style="color:var(--bad)">Lleno</span>':''}</div><div><span>Hacienda</span><b><i class="dot${ok?'':' off'}"></i>${ok?'En línea':'Sin respuesta'}</b>${q?`<span style="color:var(--bad)">${q} en cola</span>`:''}</div></div>`:'')}
 const needOpen=()=>E.turno?'':`<div class="alert">La caja de ${esc(E.parqueo.nombre)} no está abierta. <a href="#apertura">Abrir caja</a> para registrar operaciones.</div>`;
 function actualizarShift(cur){const sb=document.querySelector('.shift');const t=document.createElement('div');t.innerHTML=cajaTop(cur);const nuevo=t.querySelector('.shift');if(sb&&nuevo)sb.replaceWith(nuevo);else if(sb)sb.remove()}
 
@@ -153,10 +153,10 @@ V.entrada=async()=>{const tf=E.tarifas;
  <div class="lbl" style="margin-top:0">Placa</div><div class="row" style="align-items:center;gap:16px"><label class="plate"><small>EL SALVADOR</small><input id="pl" maxlength="9" autocomplete="off" placeholder="P123456" aria-label="Placa"><em>CENTRO AMÉRICA</em></label><button class="btn" id="cam">${CAM}${demo?'Simular lectura de cámara':'Leer cámara de entrada'}</button></div>
  <div id="msg"></div><div class="lbl">Tipo de vehículo · tarifa por hora o fracción</div><div class="vt" id="tys">${TY.map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="false">${vsvg(k)}<b>${n}</b><small>${money(tf.porTipo[k].diurna)} diurna · ${money(tf.porTipo[k].nocturna)} nocturna</small></button>`).join('')}</div>
  <div style="margin-top:18px"><button class="btn pri lg" id="emit" ${E.turno?'':'disabled'}>Generar e imprimir boleto <kbd>Enter</kbd></button></div>
- <div class="lbl">Últimas entradas · ${E.vehiculosDentro} vehículos dentro</div><div class="inside" id="ins"></div>
+ <div class="lbl">Últimas entradas · <span id="nDentro">${E.vehiculosDentro}</span> vehículos dentro</div><div class="inside" id="ins"></div>
  </div><div id="tk">${waitTk('El boleto se imprime aquí')}</div></div>`;
  setTimeout(()=>$('#pl')?.focus());
- const ultimas=async()=>{const L=await api('GET','/dentro');$('#ins').innerHTML=L.sort((a,b)=>b.entrada.localeCompare(a.entrada)).slice(0,8).map(v=>`<span>${fh(v.entrada)} · ${esc(v.placa)}</span>`).join('')};ultimas();
+ const ultimas=async()=>{const L=await api('GET','/dentro');if($('#nDentro'))$('#nDentro').textContent=E.vehiculosDentro;$('#ins').innerHTML=L.sort((a,b)=>b.entrada.localeCompare(a.entrada)).slice(0,8).map(v=>`<span>${fh(v.entrada)} · ${esc(v.placa)}</span>`).join('')};ultimas();
  let ty=null,seq=0;const setT=t=>{ty=t;document.querySelectorAll('#tys button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))};
  const read=async()=>{const v=$('#pl').value.trim().toUpperCase();if(!v){$('#msg').innerHTML='';setT(null);return}const n=++seq;
   const r=await api('POST','/placa/leer',{placa:v});if(n!==seq)return;
@@ -173,12 +173,22 @@ V.entrada=async()=>{const tf=E.tarifas;
  $('#emit').addEventListener('click',async()=>{const pl=$('#pl').value.trim().toUpperCase();
   if(!pl){$('#msg').innerHTML='<div class="alert bad">Ingrese o lea la placa.</div>';return}
   if(!ty){$('#msg').innerHTML='<div class="alert bad">Seleccione el tipo de vehículo.</div>';return}
-  try{const b=await api('POST','/boletos',{placa:pl,tipo:ty});
+  emitir(pl,{});
+ });
+ async function emitir(pl,extra){
+  try{const b=await api('POST','/boletos',{placa:pl,tipo:ty,...extra});
    $('#tk').innerHTML=ticketHtml(b.tiquete)+`<p class="tkcap">${b.impreso?'Impreso en':'No se pudo imprimir en'} la impresora térmica · QR firmado del boleto</p><div style="text-align:center;margin-top:10px"><button class="btn dk" id="toCob" type="button">Cobrar este boleto en Salida</button></div>`;
    $('#toCob').addEventListener('click',()=>{selNum=b.boleto.numero;location.hash='salida'});
    $('#pl').value='';setT(null);$('#msg').innerHTML='';toast(`Boleto ${b.boleto.numero} impreso · placa ${b.boleto.placa}`,b.impreso?'':'w');
    await refrescar();actualizarShift('entrada');ultimas();$('#pl').focus()}
-  catch(e){$('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`}})};
+  catch(e){
+   if(e.codigo==='PARQUEO_LLENO'){
+    $('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`+(sesion.rol==='Administrador'
+     ?`<button class="btn dk" id="forzar" type="button">Autorizar esta entrada (administrador)</button>`
+     :`<div class="pin"><label class="fld">PIN del administrador para autorizar la entrada<input id="pinLleno" type="password" inputmode="numeric" autocomplete="off" style="width:200px"></label><button class="btn dk" id="forzar" type="button">Autorizar entrada</button></div>`);
+    $('#forzar').addEventListener('click',()=>emitir(pl,{autorizar:true,pinAdmin:$('#pinLleno')?.value}));
+    setTimeout(()=>$('#pinLleno')?.focus());return}
+   $('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`}}};
 
 /* ---------- salida y cobro ---------- */
 V.salida=async()=>{const ok=haciendaOk();

@@ -1,6 +1,7 @@
 import 'server-only';
 import { DOW, fecha, fechaHora } from './formato';
 import { reporte, type Parqueo } from './central';
+import { admin, oficina, TIPOS_DOCUMENTO, type TipoDocumento } from './admin';
 import type { Filtro } from './periodo';
 
 export type TipoColumna = 'texto' | 'entero' | 'decimal' | 'dinero' | 'porcentaje' | 'fecha' | 'fechahora';
@@ -43,33 +44,50 @@ export const REPORTES = {
   cierres: 'Cierres de caja',
   contingencia: 'Contingencia DTE',
   libro: 'Libro de ventas a consumidor final',
+  fugas: 'Control de fugas',
+  documentos: 'Documentos emitidos',
+  bitacora: 'Bitácora',
 } as const;
 export type IdReporte = keyof typeof REPORTES;
 
-const PARQUEOS: Parqueo[] = [
-  { id: 'octava', nombre: 'La Octava' },
-  { id: 'cruzroja', nombre: 'Cruz Roja' },
-];
+/** Parqueos de la central; se cargan al armar cada documento. */
+let PARQUEOS: Parqueo[] = [];
 const parqueosDelFiltro = (f: Filtro) => (f.parqueo === 'ambos' ? PARQUEOS : PARQUEOS.filter((p) => p.id === f.parqueo));
+const nombreDe = (id: string) => PARQUEOS.find((p) => p.id === id)?.nombre ?? id;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const suma = (xs: number[]) => r2(xs.reduce((a, b) => a + b, 0));
 const p2 = (n: number) => String(n).padStart(2, '0');
 const HORAS = Array.from({ length: 20 }, (_, i) => (i + 6) % 24);
 const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];
 
-export function describirFiltro(f: Filtro): string {
-  const parqueo = f.parqueo === 'ambos' ? 'Ambos parqueos, por separado' : PARQUEOS.find((p) => p.id === f.parqueo)!.nombre;
+export function describirFiltro(f: Filtro, parqueos: Parqueo[] = PARQUEOS): string {
+  const parqueo = f.parqueo === 'ambos' ? 'Todos los parqueos, por separado' : (parqueos.find((p) => p.id === f.parqueo)?.nombre ?? f.parqueo);
   const rango = f.desde === f.hasta ? fecha(f.desde) : `${fecha(f.desde)} al ${fecha(f.hasta)}`;
   return `${f.etiqueta} (${rango}) · ${parqueo} · ${f.cajero ? `Cajero: ${f.cajero}` : 'Todos los cajeros'}`;
 }
 
-export async function armarDocumento(id: IdReporte, f: Filtro, ahora = new Date()): Promise<Documento> {
-  const base = { reporte: id, titulo: REPORTES[id], filtros: describirFiltro(f), generado: fechaHora(ahora.toISOString()) };
-  return { ...base, bloques: await bloques(id, f) };
+/** Filtros propios de algunos reportes. */
+export interface Extra {
+  tipo?: string;
+  usuario?: string;
 }
 
-async function bloques(id: IdReporte, f: Filtro): Promise<Bloque[]> {
+export async function armarDocumento(id: IdReporte, f: Filtro, ahora = new Date(), extra: Extra = {}): Promise<Documento> {
+  PARQUEOS = (await reporte.parqueos()).parqueos.map((p) => ({ id: p.id, nombre: p.nombre }));
+  let filtros = describirFiltro(f);
+  if (id === 'fugas' || id === 'documentos' || id === 'bitacora') filtros = filtros.replace(/ · (Todos los cajeros|Cajero: .*)$/, '');
+  if (extra.tipo && extra.tipo in TIPOS_DOCUMENTO) filtros += ` · ${TIPOS_DOCUMENTO[extra.tipo as TipoDocumento]}`;
+  if (extra.usuario) filtros += ` · Usuario: ${extra.usuario}`;
+  const base = { reporte: id, titulo: REPORTES[id], filtros, generado: fechaHora(ahora.toISOString()) };
+  return { ...base, bloques: await bloques(id, f, extra) };
+}
+
+async function bloques(id: IdReporte, f: Filtro, extra: Extra): Promise<Bloque[]> {
   switch (id) {
+    case 'fugas':
+    case 'documentos':
+    case 'bitacora':
+      return bloquesExtra(id, f, extra);
     case 'ventas': {
       const d = await reporte.resumen(f);
       return d.parqueos.map(({ parqueo, kpis: k, porDia, porTipo, porCajero }) => ({
@@ -121,7 +139,7 @@ async function bloques(id: IdReporte, f: Filtro): Promise<Bloque[]> {
             titulo: 'Entradas por hora',
             columnas: [{ titulo: 'Hora', tipo: 'texto' }, { titulo: 'Entradas promedio por día operado', tipo: 'decimal', ancho: 2.5 }],
             filas: HORAS.map((h) => [`${p2(h)}:00`, r2(p.entradasPorHora[h] ?? 0)]),
-            nota: `${p.diasOperados} días operados en el período.`,
+            nota: `${p.diasOperados} días operados en el período. Capacidad: ${p.capacidad} vehículos; dentro al generar el reporte: ${p.dentroAhora}.`,
           },
           {
             titulo: 'Ocupación promedio por día y hora (vehículos dentro)',
@@ -156,7 +174,7 @@ async function bloques(id: IdReporte, f: Filtro): Promise<Bloque[]> {
               ],
               filas: ts.map((t) => [t.fecha, t.cajero, t.abiertoEn, t.cerradoEn, t.documentos, t.fondo, t.totalVentas, t.declarado, t.diferencia, t.contingenciaTraspasada, t.autorizadoPor ?? '']),
               total: ['Total', `${ts.length} cortes`, null, null, suma(ts.map((t) => t.documentos)), null, suma(ts.map((t) => t.totalVentas)), suma(ts.map((t) => t.declarado)), suma(ts.map((t) => t.diferencia)), null, null],
-              nota: `${ts.filter((t) => t.diferencia !== 0).length} cortes con diferencia.`,
+              nota: `${ts.filter((t) => t.diferencia !== 0).length} cortes con diferencia.${d.abiertos.filter((a) => a.parqueo.id === pq.id).map((a) => ` Turno abierto: ${a.cajero} desde ${fechaHora(a.abiertoEn)}, ${a.documentos} cobros por $${a.total.toFixed(2)}.`).join('')}`,
             },
           ],
         };
@@ -166,6 +184,7 @@ async function bloques(id: IdReporte, f: Filtro): Promise<Bloque[]> {
       const d = await reporte.contingencia(f);
       return parqueosDelFiltro(f).map((pq) => {
         const es = d.eventos.filter((e) => e.parqueo.id === pq.id).sort((a, b) => a.inicio.localeCompare(b.inicio));
+        const cola = d.enColaLocal.filter((c) => c.parqueo.id === pq.id).reduce((a, c) => a + c.documentos, 0);
         return {
           parqueo: pq.nombre,
           secciones: [
@@ -175,13 +194,15 @@ async function bloques(id: IdReporte, f: Filtro): Promise<Bloque[]> {
                 { titulo: 'Caja', tipo: 'texto' },
                 { titulo: 'Inicio', tipo: 'fechahora', ancho: 1.5 },
                 { titulo: 'Fin', tipo: 'fechahora', ancho: 1.5 },
+                { titulo: 'Motivo', tipo: 'texto', ancho: 1.8 },
                 { titulo: 'DTE emitidos', tipo: 'entero' },
                 { titulo: 'Pendientes', tipo: 'entero' },
                 { titulo: 'Transmitido', tipo: 'fechahora', ancho: 1.5 },
                 { titulo: 'Estado', tipo: 'texto', ancho: 1.2 },
               ],
-              filas: es.map((e) => [e.cajaId, e.inicio, e.fin, e.documentos, e.pendientes, e.transmitidaEn, e.pendientes ? 'Pendiente' : 'Transmitido']),
-              total: ['Total', `${es.length} eventos`, null, suma(es.map((e) => e.documentos)), suma(es.map((e) => e.pendientes)), null, null],
+              filas: es.map((e) => [e.cajaId, e.inicio, e.fin, e.motivo, e.documentos, e.pendientes, e.transmitidaEn, e.pendientes ? 'Pendiente' : 'Transmitido']),
+              total: ['Total', `${es.length} eventos`, null, null, suma(es.map((e) => e.documentos)), suma(es.map((e) => e.pendientes)), null, null],
+              nota: cola ? `${cola} DTE siguen en la cola local de la caja al momento de generar el reporte.` : undefined,
             },
           ],
         };
@@ -215,6 +236,80 @@ async function bloques(id: IdReporte, f: Filtro): Promise<Bloque[]> {
   }
 }
 
+async function bloquesExtra(id: 'fugas' | 'documentos' | 'bitacora', f: Filtro, extra: Extra): Promise<Bloque[]> {
+  if (id === 'fugas') {
+    const d = await reporte.fugas(f);
+    return parqueosDelFiltro(f).map((pq) => {
+      const cs = d.casos.filter((c) => c.parqueo.id === pq.id).sort((a, b) => a.entrada.localeCompare(b.entrada));
+      return {
+        parqueo: pq.nombre,
+        secciones: [
+          {
+            titulo: 'Placas que entraron sin boleto cobrado',
+            columnas: [
+              { titulo: 'Entrada', tipo: 'fechahora', ancho: 1.5 },
+              { titulo: 'Placa leída', tipo: 'texto' },
+              { titulo: 'Placa del boleto', tipo: 'texto' },
+              { titulo: 'Salida (cámara)', tipo: 'fechahora', ancho: 1.5 },
+              { titulo: 'Resultado', tipo: 'texto', ancho: 1.8 },
+            ],
+            filas: cs.map((c) => [c.entrada, c.placa, c.placaBoleto ?? '', c.salida, c.resultado]),
+            nota: `${cs.filter((c) => c.resultado === 'Salió sin pagar').length} salieron sin pagar; ${cs.filter((c) => c.resultado === 'Pendiente de revisión').length} pendientes de revisión.`,
+          },
+        ],
+      };
+    });
+  }
+  if (id === 'documentos') {
+    const tipo = extra.tipo && extra.tipo in TIPOS_DOCUMENTO ? extra.tipo : undefined;
+    const d = await oficina.documentos({ desde: f.desde, hasta: f.hasta, parqueo: f.parqueo === 'ambos' ? undefined : f.parqueo, tipo });
+    return parqueosDelFiltro(f).map((pq) => {
+      const ds = d.documentos.filter((x) => x.parqueoId === pq.id).sort((a, b) => a.emitidoEn.localeCompare(b.emitidoEn));
+      return {
+        parqueo: pq.nombre,
+        secciones: [
+          {
+            titulo: 'Documentos de oficina',
+            columnas: [
+              { titulo: 'Fecha', tipo: 'fechahora', ancho: 1.4 },
+              { titulo: 'Tipo', tipo: 'texto', ancho: 0.6 },
+              { titulo: 'Número de control', tipo: 'texto', ancho: 2.6 },
+              { titulo: 'Cliente', tipo: 'texto', ancho: 2.4 },
+              { titulo: 'NIT', tipo: 'texto', ancho: 1.5 },
+              { titulo: 'Subtotal', tipo: 'dinero' },
+              { titulo: 'IVA', tipo: 'dinero', ancho: 0.9 },
+              { titulo: 'Total', tipo: 'dinero' },
+              { titulo: 'Estado', tipo: 'texto', ancho: 1.1 },
+            ],
+            filas: ds.map((x) => [x.emitidoEn, x.tipo, x.numeroControl, x.cliente.nombre, x.cliente.nit, x.subtotal, x.iva, x.tipo === 'NC' ? -x.total : x.total, x.estado === 'sellado' ? 'Sellado' : 'Contingencia']),
+            total: ['Total', `${ds.length}`, null, null, null, null, null, suma(ds.map((x) => (x.tipo === 'NC' ? -x.total : x.total))), null],
+            nota: 'Las notas de crédito restan del total.',
+          },
+        ],
+      };
+    });
+  }
+  const d = await admin.bitacora({ desde: f.desde, hasta: f.hasta, parqueo: f.parqueo === 'ambos' ? undefined : f.parqueo, usuario: extra.usuario || undefined });
+  return [
+    {
+      parqueo: f.parqueo === 'ambos' ? 'Panel y todas las cajas' : nombreDe(f.parqueo),
+      secciones: [
+        {
+          titulo: 'Acciones registradas',
+          columnas: [
+            { titulo: 'Fecha y hora', tipo: 'fechahora', ancho: 1.4 },
+            { titulo: 'Origen', tipo: 'texto', ancho: 1.1 },
+            { titulo: 'Parqueo', tipo: 'texto', ancho: 1.1 },
+            { titulo: 'Usuario', tipo: 'texto', ancho: 1.5 },
+            { titulo: 'Acción', tipo: 'texto', ancho: 5 },
+          ],
+          filas: [...d.entradas].reverse().map((e) => [e.momento, e.origen === 'panel' ? 'Panel' : e.origen.replace(/^caja /, 'Caja '), e.parqueoId ? nombreDe(e.parqueoId) : '', e.usuario, e.accion]),
+        },
+      ],
+    },
+  ];
+}
+
 /** Nombre de archivo sin acentos ni símbolos: RPS_Cierres_de_caja_2026-11-11_a_2026-12-10.pdf */
 export function nombreArchivo(doc: Documento, f: Filtro, extension: string): string {
   const limpio = (s: string) =>
@@ -224,7 +319,7 @@ export function nombreArchivo(doc: Documento, f: Filtro, extension: string): str
       .replace(/[^A-Za-z0-9]+/g, '_')
       .replace(/^_|_$/g, '');
   const partes = ['RPS', limpio(doc.titulo), f.desde === f.hasta ? f.desde : `${f.desde}_a_${f.hasta}`];
-  if (f.parqueo !== 'ambos') partes.push(limpio(PARQUEOS.find((p) => p.id === f.parqueo)!.nombre));
+  if (f.parqueo !== 'ambos') partes.push(limpio(nombreDe(f.parqueo)));
   if (f.cajero) partes.push(limpio(f.cajero));
   return `${partes.join('_')}.${extension}`;
 }

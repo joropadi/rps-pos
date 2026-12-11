@@ -205,3 +205,60 @@ export function libroVentas(filas: FilaReporte[]): FilaLibro[] {
     .map((l) => ({ ...l, gravada: r2(l.gravada), iva: r2(l.iva), total: r2(l.total) }))
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || a.parqueoId.localeCompare(b.parqueoId));
 }
+
+export type ResultadoFuga = 'Salió sin pagar' | 'Error de lectura de placa' | 'Pendiente de revisión';
+
+export interface Fuga {
+  parqueoId: string;
+  placa: string;
+  entrada: number;
+  salida: number | null;
+  resultado: ResultadoFuga;
+  /** Placa del boleto más cercano cuando la cámara leyó otra parecida. */
+  placaBoleto: string | null;
+}
+
+/** Diferencia en caracteres entre dos placas (distancia de edición). */
+export function distancia(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return d[a.length]![b.length]!;
+}
+
+/**
+ * Control de fugas: cada placa leída por la cámara de entrada debe tener un boleto cobrado
+ * con esa placa cerca de esa hora, o seguir dentro con boleto.
+ * - Sin boleto y la cámara de salida la vio salir: salió sin pagar.
+ * - Hay un boleto a la misma hora con una placa casi igual: error de lectura de placa.
+ * - Lo demás queda pendiente de revisión.
+ */
+export function fugas(
+  lecturas: { parqueoId: string; camara: string; placa: string; momento: number }[],
+  ventas: FilaReporte[],
+  placasDentro: Map<string, Set<string>>,
+  toleranciaMin = 20,
+): Fuga[] {
+  const tol = toleranciaMin * 60_000;
+  const res: Fuga[] = [];
+  for (const e of lecturas.filter((l) => l.camara === 'entrada')) {
+    if (placasDentro.get(e.parqueoId)?.has(e.placa)) continue;
+    const cercanas = ventas.filter((v) => v.parqueoId === e.parqueoId && Math.abs(v.entrada - e.momento) <= tol);
+    if (cercanas.some((v) => v.placa === e.placa)) continue;
+    const parecida = cercanas.find((v) => distancia(v.placa, e.placa) <= 2);
+    const salida = lecturas.find((l) => l.camara === 'salida' && l.parqueoId === e.parqueoId && l.placa === e.placa && l.momento > e.momento && l.momento - e.momento < 86_400_000);
+    res.push({
+      parqueoId: e.parqueoId,
+      placa: e.placa,
+      entrada: e.momento,
+      salida: salida?.momento ?? null,
+      resultado: parecida ? 'Error de lectura de placa' : salida ? 'Salió sin pagar' : 'Pendiente de revisión',
+      placaBoleto: parecida?.placa ?? null,
+    });
+  }
+  return res.sort((a, b) => b.entrada - a.entrada);
+}

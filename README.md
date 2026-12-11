@@ -56,21 +56,34 @@ PANEL_USUARIOS="admin:$(npm run -s hash-clave -- 'Clave-Demo-2026')" \
   CENTRAL_ADMIN_KEY=local-admin PORT=3001 npm start
 ```
 
-Abrir http://127.0.0.1:8080 para la caja y http://127.0.0.1:3001 para el panel (usuario `admin`, clave `Clave-Demo-2026`).
+Abrir http://127.0.0.1:8080 para la caja y http://127.0.0.1:3001 para el panel.
 
-Con el lanzador, la caja tiene los usuarios `alopez`, `cmendez` y `jrivas` (cajeros) y `admin` (administrador), todos con contraseña `1234`. El PIN de administrador para autorizar cierres es `4321`.
+Usuarios de la demo, todos con contraseña `1234` (los mismos de la demo aprobada):
+
+| Usuario | Rol | Entra a |
+| --- | --- | --- |
+| `admin` | Administrador | Panel completo y cualquier caja |
+| `lherrera` | Facturación oficina | Panel: Oficina y Libro de ventas |
+| `alopez`, `cmendez`, `jrivas` | Cajero de La Octava | Caja de La Octava |
+| `mperez` | Cajero de Cruz Roja | Caja de Cruz Roja |
+
+El PIN de administrador para autorizar cierres y entradas con el parqueo lleno es `4321`. `PANEL_USUARIOS` (`admin` / `Clave-Demo-2026`) queda como acceso de respaldo al panel.
 
 ## Caja local (`apps/caja`)
 
 - Pantalla igual a la demo aprobada: inicio de sesión por usuario, apertura, entrada (F2), salida y cobro (F4), cierre (F8), modo claro y oscuro.
-- Cada cajero entra con su usuario y contraseña (`CAJA_USUARIOS`, claves con scrypt; generar con `node scripts/hash-clave.mjs "<clave>"`). La sesión dura 12 horas; el turno queda a nombre del usuario.
+- Cada cajero entra con su usuario y contraseña. Los usuarios, las tarifas y los datos del parqueo bajan de la central cada 2 minutos y se guardan en la base local, así que la caja sigue validando sin internet. `CAJA_USUARIOS` solo se usa hasta la primera descarga. La sesión dura 12 horas; el turno queda a nombre del usuario.
+- Cada boleto se cobra con la tabla de tarifas vigente a su hora de entrada.
+- Capacidad máxima: con el parqueo lleno la caja no emite otro boleto sin autorización (PIN o sesión de administrador), y lo anota en la bitácora.
+- Envía a la central su estado (turno abierto, cola de contingencia, vehículos dentro), su bitácora y las lecturas de las cámaras.
+- Un parqueo creado en el panel necesita conexión la primera vez para que la caja conozca sus datos.
 - `MODO_DEMO=true` permite simular la caída de Hacienda desde la barra superior y elegir la hora de salida. No se usa en producción.
 - Base SQLite en la PC de caja: turnos, boletos, ventas y bitácora. Cada cobro se guarda primero en local.
 - Boleto con número correlativo que se reinicia cada año y QR firmado con HMAC; un QR alterado o de otra caja se rechaza.
 - El tipo de vehículo se asigna por la placa; camiones, placas oficiales, diplomáticas y lecturas dudosas piden confirmación.
 - Al cobrar pide el DTE a la central. Sin conexión emite el DTE en contingencia, imprime el tiquete con la leyenda y lo deja en cola.
 - El cierre de caja no procede con DTE en cola salvo autorización: PIN del administrador, o sesión de un usuario Administrador.
-- Cada 60 segundos transmite la contingencia y sincroniza ventas; cada 30 minutos descarga tarifas.
+- Cada 60 segundos transmite la contingencia y sincroniza ventas, cierres, bitácora, cámaras y estado.
 - Respaldo de la base en cada cierre y a las 02:00, con 90 días de retención.
 - Tiquetes en ESC/POS para la Epson TM-T20 (QR, corte y apertura de gaveta).
 - `POST /api/camara/evento` recibe las lecturas de placas de las cámaras con IA.
@@ -82,11 +95,20 @@ Todas las rutas van bajo `/api/v1`.
 | Ruta | Quién la usa | Qué hace |
 | --- | --- | --- |
 | `GET /salud` | Balanceador de AWS | Estado del servicio y la base de datos |
-| `GET /catalogos` | Caja | Parqueo, tarifas y clases de placa para operar sin internet |
+| `GET /catalogos` | Caja | Parqueo, versiones de tarifas, usuarios de esa caja y clases de placa para operar sin internet |
 | `POST /dte/consumidor-final` | Caja | Registra la venta y emite el DTE; sin Hacienda devuelve 503 con `contingencia: true` |
 | `POST /dte/contingencia` | Caja | Transmite lotes de hasta 100 DTE emitidos sin conexión y devuelve sus sellos |
 | `POST /sync/ventas` | Caja | Sube lotes de ventas; reenviar no duplica. Marca como observadas las que no coinciden con el motor de tarifas |
 | `POST /sync/turnos` | Caja | Sube los cierres de caja de cada turno |
+| `POST /sync/estado`, `/sync/bitacora`, `/sync/camaras` | Caja | Turno abierto y cola, bitácora y lecturas de placas |
+| `POST /auth/login` | Panel | Valida usuario y contraseña; devuelve nombre y rol |
+| `GET/POST/PATCH /admin/usuarios` | Panel | Alta, cambio de rol o parqueo, restablecer contraseña y baja lógica |
+| `GET/POST /admin/tarifas`, `POST /admin/tarifas/probar` | Panel | Versiones de tarifas (desde ahora o programadas) y cálculo de prueba |
+| `GET/POST/PATCH /admin/parqueos`, `POST /admin/parqueos/:id/cajas`, `PATCH /admin/cajas/:id` | Panel | Parqueos con capacidad y horario; cajas con su clave (solo se guarda el hash) |
+| `GET /admin/bitacora` | Panel | Acciones del panel y de las cajas |
+| `GET/POST/PATCH /oficina/clientes` | Panel | Clientes de oficina |
+| `GET/POST /oficina/documentos`, `POST /oficina/documentos/transmitir` | Panel | CCF, factura, nota de crédito y sujeto excluido; contingencia de oficina |
+| `GET /reportes/fugas`, `/reportes/parqueos`, `/reportes/cajeros` | Panel | Control de fugas y listas para los filtros |
 | `GET /reportes/resumen` | Panel | KPIs, ventas diarias, por tipo de vehículo y por cajero, con variación contra el periodo anterior |
 | `GET /reportes/ocupacion` | Panel | Entradas por hora y ocupación por día de la semana y hora |
 | `GET /reportes/cierres` | Panel | Cortes de caja con diferencias |
@@ -94,13 +116,15 @@ Todas las rutas van bajo `/api/v1`.
 | `GET /reportes/libro-ventas` | Panel | Libro de ventas a consumidor final por día y parqueo |
 | `GET /reportes/ventas-diarias` | Panel | Ventas por día, cada parqueo por separado |
 
-Las cajas se autentican con `x-caja-id` y `x-caja-key`; el panel con `x-admin-key`. El motor DTE real se activa con `DTE_MODO=http` cuando TDW entregue la documentación de su API.
+Las cajas se autentican con `x-caja-id` y `x-caja-key` (las de `CAJAS` o las creadas en el panel); el panel con `x-admin-key` y envía en `x-usuario` quién hace cada acción. El motor DTE real se activa con `DTE_MODO=http` cuando TDW entregue la documentación de su API.
 
 ## Panel (`apps/panel`)
 
-- Inicio de sesión con usuarios configurados en `PANEL_USUARIOS` (claves con scrypt) y sesión firmada de 8 horas.
+- Inicio de sesión con los usuarios de la central y sesión firmada de 8 horas. El menú depende del rol, igual que en la demo: Administrador ve todo; Facturación oficina, Oficina y Libro de ventas; Consulta, los reportes. Los cajeros usan la caja.
+- **Oficina:** facturación detallada (CCF, factura, nota de crédito que ajusta un CCF del cliente, sujeto excluido) con las reglas de IVA de cada tipo y el límite de 1000 caracteres; documentos emitidos con transmisión de los que quedaron en contingencia; clientes.
+- **Administración:** tarifas con prueba de cálculo e historial; usuarios; parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja.
+- **Reportes:** panel de ventas, ocupación con capacidad, cierres (con turnos abiertos), contingencia (con la cola local de las cajas), control de fugas con las lecturas de cámara y libro de ventas con copia en CSV.
 - Mismo diseño que la demo aprobada: menú lateral, filtros de periodo y parqueo, modo claro y oscuro.
-- Panel de ventas, ocupación y horas pico, cierres de caja, contingencia DTE, control de fugas (se activa con las cámaras) y libro de ventas con copia en CSV.
 - Filtros en todos los reportes: período, parqueo y cajero (`GET /reportes/cajeros` lista los cajeros con actividad en el período).
 - Cada reporte se descarga en PDF o Excel con los filtros activos (`/exportar/<reporte>?formato=pdf|xlsx`). Cada parqueo va en su propia hoja de Excel y en sus propias páginas del PDF; nunca se consolidan.
 - Cada parqueo se muestra por separado. Estado de la conexión con la API central.

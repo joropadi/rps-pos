@@ -7,9 +7,22 @@ export interface ItemDte {
   total: number;
 }
 
-/** Solicitud al motor DTE v2 del grupo. Factura de consumidor final simplificada (tipo 01). */
+/** Tipos de DTE que emite RPS: factura (01), crédito fiscal (03), nota de crédito (05) y sujeto excluido (14). */
+export type TipoDte = '01' | '03' | '05' | '14';
+
+/** Receptor del documento; en la factura de caja a consumidor final no se identifica. */
+export interface ReceptorDte {
+  nombre: string;
+  tipo: string;
+  nit: string;
+  nrc: string;
+  correo: string;
+  direccion: string;
+}
+
+/** Solicitud al motor DTE v2 del grupo. */
 export interface SolicitudDte {
-  tipoDte: '01';
+  tipoDte: TipoDte;
   emisor: { establecimiento: string; puntoVenta: string };
   fechaEmision: string;
   items: ItemDte[];
@@ -17,7 +30,12 @@ export interface SolicitudDte {
   gravada: number;
   iva: number;
   formaPago: string;
-  referencia: { ventaId: string; boleto: string; placa: string };
+  /** Venta de caja que origina la factura. */
+  referencia?: { ventaId: string; boleto: string; placa: string };
+  /** Documentos de oficina. */
+  receptor?: ReceptorDte;
+  /** Número de control del CCF que ajusta una nota de crédito. */
+  documentoRelacionado?: string;
 }
 
 export interface RespuestaDte {
@@ -48,11 +66,21 @@ export class MotorDteSimulado extends MotorDte {
   fallar = false;
   private correlativos = new Map<string, number>();
 
+  /** Continúa la numeración después de números de control ya usados (por ejemplo, datos de demo). */
+  continuarDesde(numeros: string[]): void {
+    for (const n of numeros) {
+      const m = /^DTE-(\d{2})-([A-Z0-9]{8})-(\d{15})$/.exec(n);
+      if (!m || m[3]!.startsWith('8') || m[3]!.startsWith('9')) continue;
+      const clave = m[1]! + m[2]!;
+      this.correlativos.set(clave, Math.max(this.correlativos.get(clave) ?? 0, Number(m[3])));
+    }
+  }
+
   async emitir(s: SolicitudDte): Promise<RespuestaDte> {
     if (this.fallar) throw new MotorDteNoDisponible('Simulador: Hacienda sin respuesta');
     const clave = s.emisor.establecimiento + s.emisor.puntoVenta;
-    const n = (this.correlativos.get(clave) ?? 0) + 1;
-    this.correlativos.set(clave, n);
+    const n = (this.correlativos.get(s.tipoDte + clave) ?? 0) + 1;
+    this.correlativos.set(s.tipoDte + clave, n);
     return {
       numeroControl: `DTE-${s.tipoDte}-${clave}-${String(n).padStart(15, '0')}`,
       codigoGeneracion: randomUUID().toUpperCase(),

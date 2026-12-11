@@ -1,0 +1,252 @@
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { calcularCobro, tarifaVigente, type TablaTarifas } from '@rps/tarifas';
+import { AdminGuard, UsuarioPanel } from '../comun/auth';
+import { fechaLocal } from '../comun/fechas';
+import { ZodPipe } from '../comun/zod.pipe';
+import { PARQUEOS } from '../config';
+import { EstadoCajasRepository } from '../ventas/estado-cajas';
+import { BitacoraRepository, ROLES, TarifasRepository, UsuariosRepository } from './administracion';
+import { ErrorParqueo, ParqueosRepository } from './parqueos';
+
+const Clave = z.string().min(4, 'La contraseña debe tener al menos 4 caracteres').max(100);
+const ParqueoId = z.string().refine((p) => p in PARQUEOS, 'Parqueo desconocido');
+
+const LoginSchema = z.object({ usuario: z.string().trim().min(1).max(60), clave: z.string().min(1).max(100) });
+const UsuarioNuevoSchema = z.object({
+  nombre: z.string().trim().min(3).max(80),
+  usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, 'Solo letras, números, punto, guion').optional().or(z.literal('').transform(() => undefined)),
+  rol: z.enum(ROLES),
+  parqueoId: ParqueoId.nullable(),
+  clave: Clave,
+});
+const UsuarioCambioSchema = z.object({
+  nombre: z.string().trim().min(3).max(80).optional(),
+  rol: z.enum(ROLES).optional(),
+  parqueoId: ParqueoId.nullable().optional(),
+  activo: z.boolean().optional(),
+  clave: Clave.optional(),
+});
+
+const Monto = z.number().min(0).max(1000);
+const Tipo = z.object({ diurna: Monto, nocturna: Monto });
+const TarifasSchema = z.object({
+  porTipo: z.object({ moto: Tipo, liviano: Tipo, camion_pequeno: Tipo, camion_grande: Tipo }),
+  boletoPerdido: Monto,
+  nocturnidad: Monto,
+  minutosGracia: z.number().int().min(0).max(120),
+  /** Desde cuándo aplica; por omisión, de inmediato. Solo a boletos emitidos desde ese momento. */
+  desde: z.string().datetime({ offset: true }).optional(),
+});
+const PruebaSchema = z.object({
+  parqueoId: ParqueoId,
+  tipo: z.enum(['moto', 'liviano', 'camion_pequeno', 'camion_grande']),
+  entrada: z.string().datetime({ offset: true }),
+  salida: z.string().datetime({ offset: true }),
+  boletoPerdido: z.boolean().default(false),
+  tabla: TarifasSchema.omit({ desde: true }).optional(),
+});
+
+const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora HH:MM');
+const ParqueoSchema = z.object({
+  id: z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,24}$/).optional().or(z.literal('').transform(() => undefined)),
+  nombre: z.string().trim().min(2).max(60),
+  establecimiento: z.string().trim().regex(/^[A-Z0-9]{4}$/, 'Código de 4 caracteres, por ejemplo S004'),
+  puntoVenta: z.string().trim().regex(/^[A-Z0-9]{4}$/, 'Código de 4 caracteres, por ejemplo P001'),
+  direccion: z.string().trim().min(5).max(200),
+  telefono: z.string().trim().max(30).default(''),
+  horario: z.object({ abre: Hora, cierra: Hora, dias: z.array(z.number().int().min(0).max(6)).min(1).max(7) }),
+  capacidad: z.number().int().min(1, 'La capacidad debe ser al menos 1').max(10000),
+  activo: z.boolean().default(true),
+});
+
+const BitacoraFiltro = z.object({
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  parqueo: z.string().optional(),
+  usuario: z.string().optional(),
+});
+
+@Controller()
+@UseGuards(AdminGuard)
+export class AdminController {
+  constructor(
+    private readonly usuarios: UsuariosRepository,
+    private readonly tarifas: TarifasRepository,
+    private readonly bitacora: BitacoraRepository,
+    private readonly parqueos: ParqueosRepository,
+    private readonly estados: EstadoCajasRepository,
+  ) {}
+
+  private log(usuario: string, accion: string, parqueoId?: string | null) {
+    return this.bitacora.registrar({ origen: 'panel', usuario, accion, parqueoId });
+  }
+
+  // ---------- sesión del panel ----------
+
+  /** El panel valida aquí el usuario y la contraseña de quien entra. */
+  @Post('auth/login')
+  @HttpCode(200)
+  async login(@Body(new ZodPipe(LoginSchema)) b: z.infer<typeof LoginSchema>) {
+    const r = await this.usuarios.verificar(b.usuario, b.clave);
+    if (!r.usuario) {
+      await this.log(b.usuario, r.motivo === 'baja' ? 'Intento de ingreso de usuario dado de baja' : 'Intento de ingreso fallido');
+      throw new UnauthorizedException(r.motivo === 'baja' ? 'Usuario dado de baja. Consulte al administrador.' : 'Usuario o contraseña incorrectos.');
+    }
+    await this.log(r.usuario.nombre, 'Inicio de sesión en el panel', r.usuario.parqueoId);
+    return r.usuario;
+  }
+
+  @Post('bitacora')
+  @HttpCode(200)
+  async registrar(@UsuarioPanel() quien: string, @Body(new ZodPipe(z.object({ accion: z.string().min(1).max(300) }))) b: { accion: string }) {
+    await this.log(quien, b.accion);
+    return { ok: true };
+  }
+
+  @Get('admin/bitacora')
+  async verBitacora(@Query(new ZodPipe(BitacoraFiltro)) f: z.infer<typeof BitacoraFiltro>) {
+    return { entradas: await this.bitacora.listar(f) };
+  }
+
+  // ---------- usuarios ----------
+
+  @Get('admin/usuarios')
+  async listarUsuarios() {
+    return { usuarios: await this.usuarios.listar() };
+  }
+
+  @Post('admin/usuarios')
+  async crearUsuario(@UsuarioPanel() quien: string, @Body(new ZodPipe(UsuarioNuevoSchema)) b: z.infer<typeof UsuarioNuevoSchema>) {
+    if (b.rol === 'Cajero' && !b.parqueoId) throw new BadRequestException({ mensaje: 'Un cajero debe tener un parqueo asignado.' });
+    try {
+      const u = await this.usuarios.crear(b);
+      await this.log(quien, `Alta de usuario ${u.usuario} (${u.rol}${u.parqueoId ? `, ${PARQUEOS[u.parqueoId]?.nombre}` : ''})`, u.parqueoId);
+      return u;
+    } catch (e) {
+      throw new BadRequestException({ mensaje: e instanceof Error ? e.message : 'No se pudo crear el usuario' });
+    }
+  }
+
+  @Patch('admin/usuarios/:usuario')
+  async cambiarUsuario(@UsuarioPanel() quien: string, @Param('usuario') usuario: string, @Body(new ZodPipe(UsuarioCambioSchema)) b: z.infer<typeof UsuarioCambioSchema>) {
+    const actual = await this.usuarios.buscar(usuario);
+    if (!actual) throw new NotFoundException({ mensaje: 'Usuario no encontrado' });
+    const rol = b.rol ?? actual.rol;
+    const parqueoId = b.parqueoId === undefined ? actual.parqueoId : b.parqueoId;
+    if (rol === 'Cajero' && !parqueoId) throw new BadRequestException({ mensaje: 'Un cajero debe tener un parqueo asignado.' });
+    const dejaDeSerAdmin = actual.rol === 'Administrador' && actual.activo && (rol !== 'Administrador' || b.activo === false);
+    if (dejaDeSerAdmin && (await this.usuarios.cuantosAdministradoresActivos()) <= 1) {
+      throw new BadRequestException({ mensaje: 'Debe quedar al menos un administrador activo.' });
+    }
+    const u = (await this.usuarios.actualizar(usuario, b))!;
+    const cambios = [
+      b.activo === false && 'baja',
+      b.activo === true && !actual.activo && 'reactivación',
+      b.rol && b.rol !== actual.rol && `rol ${b.rol}`,
+      b.parqueoId !== undefined && b.parqueoId !== actual.parqueoId && `parqueo ${b.parqueoId ? PARQUEOS[b.parqueoId]?.nombre : 'Todos'}`,
+      b.nombre && b.nombre !== actual.nombre && `nombre ${b.nombre}`,
+      b.clave && 'cambio de contraseña',
+    ].filter(Boolean);
+    await this.log(quien, `Usuario ${u.usuario}: ${cambios.join(', ') || 'sin cambios'}`, u.parqueoId);
+    return u;
+  }
+
+  // ---------- tarifas ----------
+
+  @Get('admin/tarifas')
+  async verTarifas() {
+    const versiones = await this.tarifas.versiones();
+    return { vigente: tarifaVigente(versiones, Date.now()), versiones };
+  }
+
+  @Post('admin/tarifas')
+  async guardarTarifas(@UsuarioPanel() quien: string, @Body(new ZodPipe(TarifasSchema)) b: z.infer<typeof TarifasSchema>) {
+    const actual = tarifaVigente(await this.tarifas.versiones(), Date.now());
+    const ahora = Date.now();
+    if (b.desde && new Date(b.desde).getTime() < ahora - 5 * 60_000) {
+      throw new BadRequestException({ mensaje: 'Las tarifas no se pueden aplicar hacia atrás: elija ahora o una fecha futura.' });
+    }
+    const desde = b.desde && new Date(b.desde).getTime() > ahora ? new Date(b.desde).toISOString() : new Date(ahora).toISOString();
+    const tabla: TablaTarifas = { ...actual, porTipo: b.porTipo, boletoPerdido: b.boletoPerdido, nocturnidad: b.nocturnidad, minutosGracia: b.minutosGracia, vigenteDesde: fechaLocal(desde) };
+    const v = await this.tarifas.guardar(tabla, desde, quien);
+    const t = b.porTipo;
+    await this.log(
+      quien,
+      `Tarifas actualizadas, vigentes desde ${new Date(new Date(desde).getTime() - 6 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')}: moto ${t.moto.diurna}/${t.moto.nocturna}, liviano ${t.liviano.diurna}/${t.liviano.nocturna}, camión pequeño ${t.camion_pequeno.diurna}/${t.camion_pequeno.nocturna}, camión grande ${t.camion_grande.diurna}/${t.camion_grande.nocturna}, perdido ${b.boletoPerdido}, nocturnidad ${b.nocturnidad}, gracia ${b.minutosGracia} min`,
+    );
+    return v;
+  }
+
+  /** Calcula un cobro de prueba con la tabla vigente o con una tabla aún sin guardar. */
+  @Post('admin/tarifas/probar')
+  @HttpCode(200)
+  async probar(@Body(new ZodPipe(PruebaSchema)) b: z.infer<typeof PruebaSchema>) {
+    const base = tarifaVigente(await this.tarifas.versiones(), b.entrada);
+    const tabla = b.tabla ? { ...base, ...b.tabla } : base;
+    return calcularCobro({ tipo: b.tipo, entrada: b.entrada, salida: b.salida, boletoPerdido: b.boletoPerdido, horario: PARQUEOS[b.parqueoId]!.horario, tabla });
+  }
+
+  // ---------- parqueos y cajas ----------
+
+  @Get('admin/parqueos')
+  async listarParqueos() {
+    const [parqueos, cajas, estados] = await Promise.all([this.parqueos.listar(), this.parqueos.cajas(), this.estados.listar()]);
+    return {
+      parqueos: parqueos.map((p) => {
+        const est = estados.filter((e) => e.parqueoId === p.id);
+        return {
+          ...p,
+          cajas: cajas.filter((c) => c.parqueoId === p.id).map((c) => ({ ...c, estado: est.find((e) => e.cajaId === c.id) ?? null })),
+          vehiculosDentro: est.reduce((a, e) => a + (e.datos.vehiculosDentro ?? 0), 0),
+        };
+      }),
+    };
+  }
+
+  @Post('admin/parqueos')
+  async crearParqueo(@UsuarioPanel() quien: string, @Body(new ZodPipe(ParqueoSchema)) b: z.infer<typeof ParqueoSchema>) {
+    try {
+      const p = await this.parqueos.crear(b);
+      await this.log(quien, `Alta de parqueo ${p.nombre} (${p.establecimiento}${p.puntoVenta}, capacidad ${p.capacidad})`, p.id);
+      return p;
+    } catch (e) {
+      if (e instanceof ErrorParqueo) throw new BadRequestException({ mensaje: e.message });
+      throw e;
+    }
+  }
+
+  @Patch('admin/parqueos/:id')
+  async cambiarParqueo(@UsuarioPanel() quien: string, @Param('id') id: string, @Body(new ZodPipe(ParqueoSchema.omit({ id: true }).partial())) b: Partial<z.infer<typeof ParqueoSchema>>) {
+    const antes = PARQUEOS[id];
+    try {
+      const p = await this.parqueos.actualizar(id, b);
+      const cambios = Object.keys(b).filter((k) => JSON.stringify((antes as unknown as Record<string, unknown>)?.[k]) !== JSON.stringify((b as Record<string, unknown>)[k]));
+      await this.log(quien, `Parqueo ${p.nombre} modificado: ${cambios.join(', ') || 'sin cambios'}${b.capacidad !== undefined ? ` (capacidad ${p.capacidad})` : ''}`, p.id);
+      return p;
+    } catch (e) {
+      if (e instanceof ErrorParqueo) throw new BadRequestException({ mensaje: e.message });
+      throw e;
+    }
+  }
+
+  /** Crea una caja para el parqueo y devuelve su clave una sola vez. */
+  @Post('admin/parqueos/:id/cajas')
+  async crearCaja(@UsuarioPanel() quien: string, @Param('id') id: string) {
+    try {
+      const c = await this.parqueos.crearCaja(id);
+      await this.log(quien, `Alta de caja ${c.id}`, id);
+      return c;
+    } catch (e) {
+      if (e instanceof ErrorParqueo) throw new BadRequestException({ mensaje: e.message });
+      throw e;
+    }
+  }
+
+  @Patch('admin/cajas/:id')
+  async activarCaja(@UsuarioPanel() quien: string, @Param('id') id: string, @Body(new ZodPipe(z.object({ activa: z.boolean() }))) b: { activa: boolean }) {
+    if (!(await this.parqueos.activarCaja(id, b.activa))) throw new NotFoundException({ mensaje: 'Caja no encontrada o definida en la configuración del servidor' });
+    await this.log(quien, `${b.activa ? 'Reactivación' : 'Baja'} de caja ${id}`);
+    return { ok: true };
+  }
+}

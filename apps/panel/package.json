@@ -12,6 +12,7 @@
     "hash-clave": "node scripts/hash-clave.mjs"
   },
   "dependencies": {
+    "@rps/tarifas": "0.1.0",
     "chart.js": "4.4.1",
     "exceljs": "4.4.0",
     "next": "15.5.4",

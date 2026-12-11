@@ -14,7 +14,9 @@ const PARQUEOS: Record<string, ParqueoLocal> = {
     establecimiento: 'S002',
     puntoVenta: 'P001',
     direccion: '8a. Calle Poniente No. 225, San Salvador',
+    telefono: '2222-0000',
     horario: HORARIO_LA_OCTAVA,
+    capacidad: 150,
   },
   cruzroja: {
     id: 'cruzroja',
@@ -22,7 +24,9 @@ const PARQUEOS: Record<string, ParqueoLocal> = {
     establecimiento: 'S003',
     puntoVenta: 'P001',
     direccion: 'Bo. San Miguelito, 7a. Av. Norte y 17 C.P., San Salvador',
+    telefono: '2222-0000',
     horario: HORARIO_CRUZ_ROJA,
+    capacidad: 60,
   },
 };
 
@@ -41,16 +45,30 @@ function crearImpresora(destino: string): Impresora {
 }
 
 async function iniciar() {
-  const parqueo = PARQUEOS[requerida('PARQUEO')];
-  if (!parqueo) throw new Error('PARQUEO debe ser octava o cruzroja');
-
+  const idParqueo = requerida('PARQUEO');
   const db = abrirDb(process.env.DB_RUTA ?? './caja.sqlite');
   const http = new ClienteCentralHttp(requerida('CENTRAL_URL'), requerida('CAJA_ID'), requerida('CAJA_CLAVE'));
   const demo = process.env.MODO_DEMO === 'true' ? new CentralSimulable(http) : null;
   const central: ClienteCentral = demo ?? http;
-  const usuarios = leerUsuarios(requerida('CAJA_USUARIOS'));
-  if (!usuarios.length) throw new Error('CAJA_USUARIOS no tiene usuarios');
+
+  // Un parqueo nuevo (creado en el panel) se conoce por el catálogo de la central: se necesita conexión la primera vez.
+  const guardado = db.prepare("SELECT valor FROM config WHERE clave = 'parqueo'").get() as { valor: string } | undefined;
+  let parqueo: ParqueoLocal | undefined = guardado ? (JSON.parse(guardado.valor) as ParqueoLocal) : PARQUEOS[idParqueo];
+  if (parqueo?.id !== idParqueo) parqueo = PARQUEOS[idParqueo];
+  if (!parqueo) {
+    const cat = (await central.catalogos().catch(() => null)) as { parqueo?: ParqueoLocal } | null;
+    if (!cat?.parqueo || cat.parqueo.id !== idParqueo) throw new Error(`No se conoce el parqueo ${idParqueo}: la caja necesita conexión con la central la primera vez.`);
+    parqueo = cat.parqueo;
+  }
+  // CAJA_USUARIOS solo se usa mientras la caja no haya descargado los usuarios de la central.
+  const usuariosArranque = leerUsuarios(process.env.CAJA_USUARIOS);
   const caja = new Caja(db, { cajaId: requerida('CAJA_ID'), parqueo, secretoQr: requerida('SECRETO_QR'), central });
+  await caja.actualizarCatalogos();
+  const usuarios = () => {
+    const delCatalogo = caja.usuarios();
+    return delCatalogo.length ? delCatalogo : usuariosArranque;
+  };
+  if (!usuarios().length) throw new Error('Sin usuarios: conecte la caja a la central o defina CAJA_USUARIOS.');
   const carpetaRespaldos = process.env.RESPALDOS_DIR ?? './respaldos';
 
   const app = crearServidor(caja, crearImpresora(process.env.IMPRESORA ?? 'archivo:./impresiones.txt'), {
@@ -64,7 +82,7 @@ async function iniciar() {
 
   const puerto = Number(process.env.PUERTO ?? 8080);
   const host = process.env.HOST ?? '127.0.0.1';
-  app.listen(puerto, host, () => console.log(`Caja ${parqueo.nombre} en http://${host}:${puerto}`));
+  app.listen(puerto, host, () => console.log(`Caja ${caja.parqueo.nombre} en http://${host}:${puerto}`));
 
   // Sincronización en segundo plano: no bloquea el cobro.
   const ciclo = async () => {
@@ -72,14 +90,18 @@ async function iniciar() {
       const selladas = await caja.transmitirContingencia();
       const enviadas = await caja.sincronizar();
       const turnos = await caja.sincronizarTurnos();
-      if (selladas || enviadas || turnos) console.log(`Sincronización: ${selladas} DTE de contingencia, ${enviadas} ventas, ${turnos} cierres`);
+      const bitacora = await caja.sincronizarBitacora();
+      const lecturas = await caja.sincronizarCamaras();
+      await caja.enviarEstado();
+      if (selladas || enviadas || turnos) console.log(`Sincronización: ${selladas} DTE de contingencia, ${enviadas} ventas, ${turnos} cierres, ${bitacora} bitácora, ${lecturas} cámara`);
     } catch (e) {
       console.error('Sincronización:', e instanceof Error ? e.message : e);
     }
   };
   setInterval(ciclo, Number(process.env.SYNC_SEGUNDOS ?? 60) * 1000);
-  setInterval(() => void caja.actualizarCatalogos(), 30 * 60_000);
-  void caja.actualizarCatalogos();
+  // Tarifas, usuarios y datos del parqueo: cada 2 minutos, para que una baja o un cambio de tarifa llegue pronto.
+  setInterval(() => void caja.actualizarCatalogos(), 2 * 60_000);
+  void ciclo();
 
   // Respaldo diario a las 02:00 hora local además del respaldo en cada cierre.
   setInterval(() => {

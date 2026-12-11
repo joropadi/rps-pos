@@ -1,3 +1,4 @@
+import { exigir } from '@/lib/acceso';
 import { intentar, reporte } from '@/lib/central';
 import { dinero, fecha } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
@@ -7,6 +8,7 @@ import { Aviso, Encabezado } from '../encabezado';
 const mono = { fontFamily: "'Overpass Mono', monospace", fontSize: 12 };
 
 export default async function Libro({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; cajero?: string }> }) {
+  await exigir('libro');
   const f = leerFiltro(await searchParams);
   const { datos, error } = await intentar(() => reporte.libro(f));
   const filas = datos?.filas ?? [];

@@ -9,6 +9,7 @@ const { AppModule } = require('../dist/app.module');
 const { leerConfig } = require('../dist/config');
 const { migrar } = require('../dist/db/db');
 const { sembrarDemo } = require('../dist/demo/semilla');
+const { MotorDteSimulado } = require('../dist/dte/motor-dte');
 
 (async () => {
   const env = {
@@ -25,7 +26,14 @@ const { sembrarDemo } = require('../dist/demo/semilla');
     Logger.log(`Datos de demo: ${r.ventas} ventas y ${r.turnos} cierres en ${Math.round((Date.now() - t0) / 1000)} s`, 'Central');
   }
   const config = leerConfig(env);
-  const app = await NestFactory.create(AppModule.con(config, pool));
+  // El simulador sigue la numeración de los datos de demo para no repetir números de control.
+  const motor = new MotorDteSimulado();
+  const usados = await pool.query(
+    `SELECT MAX(dte_numero_control) AS n FROM ventas WHERE dte_numero_control NOT LIKE 'DTE-__-________-9%' GROUP BY parqueo_id
+     UNION SELECT MAX(numero_control) AS n FROM documentos WHERE numero_control NOT LIKE 'DTE-__-________-8%' GROUP BY tipo, parqueo_id`,
+  );
+  motor.continuarDesde(usados.rows.map((r) => r.n).filter(Boolean));
+  const app = await NestFactory.create(AppModule.con(config, pool, config.dte.modo === 'http' ? undefined : motor));
   app.setGlobalPrefix('api/v1');
   await app.listen(config.puerto);
   Logger.log(`API central en memoria: http://localhost:${config.puerto}/api/v1 (DTE ${config.dte.modo})`, 'Central');

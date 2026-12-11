@@ -3,6 +3,7 @@ import {
   HORARIO_CRUZ_ROJA,
   HORARIO_LA_OCTAVA,
   TARIFAS_RPS_2026,
+  tarifaVigente,
   calcularCobro,
   desglosarIva,
   type SolicitudCobro,
@@ -181,5 +182,22 @@ describe('validaciones', () => {
 
   it('exige zona horaria en las fechas', () => {
     expect(() => cobro('liviano', '2026-12-10T10:00:00', t('10', '11:00'))).toThrow(/zona horaria/);
+  });
+});
+
+describe('versiones de tarifas', () => {
+  const nueva = { ...TARIFAS_RPS_2026, porTipo: { ...TARIFAS_RPS_2026.porTipo, liviano: { diurna: 1.5, nocturna: 2.5 } } };
+  const versiones = [
+    { desde: '2026-01-01T06:00:00Z', tabla: TARIFAS_RPS_2026 },
+    { desde: '2026-12-10T20:00:00Z', tabla: nueva },
+  ];
+  it('usa la versión vigente a la hora de entrada', () => {
+    expect(tarifaVigente(versiones, '2026-12-10T19:59:00Z')).toBe(TARIFAS_RPS_2026);
+    expect(tarifaVigente(versiones, '2026-12-10T20:00:00Z')).toBe(nueva);
+    expect(tarifaVigente([...versiones].reverse(), '2026-12-11T00:00:00Z')).toBe(nueva);
+  });
+  it('antes de la primera versión usa la más antigua y sin versiones usa la tabla base', () => {
+    expect(tarifaVigente(versiones, '2025-06-01T00:00:00Z')).toBe(TARIFAS_RPS_2026);
+    expect(tarifaVigente([], '2026-12-10T00:00:00Z')).toBe(TARIFAS_RPS_2026);
   });
 });

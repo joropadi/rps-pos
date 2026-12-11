@@ -56,6 +56,13 @@ CREATE TABLE IF NOT EXISTS bitacora (
   usuario TEXT NOT NULL,
   accion TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS camaras (
+  id TEXT PRIMARY KEY,
+  camara TEXT NOT NULL,
+  placa TEXT NOT NULL,
+  momento TEXT NOT NULL,
+  sincronizada INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 /** Abre (o crea) la base local de la caja. Usa ":memory:" en pruebas. */
@@ -64,10 +71,12 @@ export function abrirDb(ruta: string): Db {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
   db.exec(ESQUEMA);
   // Columnas agregadas después de la primera versión.
-  try {
-    db.exec('ALTER TABLE turnos ADD COLUMN sincronizado INTEGER NOT NULL DEFAULT 0');
-  } catch {
-    // ya existe
+  for (const alter of ['ALTER TABLE turnos ADD COLUMN sincronizado INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE bitacora ADD COLUMN sincronizada INTEGER NOT NULL DEFAULT 0']) {
+    try {
+      db.exec(alter);
+    } catch {
+      // ya existe
+    }
   }
   return db;
 }

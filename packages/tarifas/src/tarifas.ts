@@ -235,3 +235,27 @@ export function calcularCobro(s: SolicitudCobro): ResultadoCobro {
     dentroDeGracia,
   };
 }
+
+/** Una versión de la tabla de tarifas y el instante desde el que aplica. */
+export interface VersionTarifas {
+  /** Instante ISO 8601 desde el que aplica. */
+  desde: string;
+  tabla: TablaTarifas;
+}
+
+/**
+ * Tabla que corresponde a un boleto: la última versión vigente a su hora de entrada.
+ * Así, un cambio de tarifas aplica a los boletos emitidos después del cambio.
+ */
+export function tarifaVigente(versiones: VersionTarifas[], momento: string | number | Date, respaldo: TablaTarifas = TARIFAS_RPS_2026): TablaTarifas {
+  const t = new Date(momento).getTime();
+  let elegida: VersionTarifas | null = null;
+  for (const v of versiones) {
+    const d = new Date(v.desde).getTime();
+    if (d <= t && (!elegida || d >= new Date(elegida.desde).getTime())) elegida = v;
+  }
+  if (elegida) return elegida.tabla;
+  // Antes de la primera versión registrada aplica la más antigua.
+  const primera = [...versiones].sort((a, b) => a.desde.localeCompare(b.desde))[0];
+  return primera?.tabla ?? respaldo;
+}

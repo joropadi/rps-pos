@@ -42,8 +42,19 @@ export interface TurnoParaCentral {
   autorizadoPor: string | null;
 }
 
+export interface EstadoParaCentral {
+  turno: { cajero: string; abiertoEn: string; documentos: number; total: number } | null;
+  colaContingencia: number;
+  vehiculosDentro: number;
+  placasDentro: string[];
+}
+
 export interface ClienteCentral {
   sincronizarTurnos(turnos: TurnoParaCentral[]): Promise<unknown>;
+  /** Opcionales para que versiones anteriores de la central sigan funcionando. */
+  enviarEstado?(estado: EstadoParaCentral): Promise<unknown>;
+  sincronizarBitacora?(entradas: { id: string; momento: string; usuario: string; accion: string }[]): Promise<unknown>;
+  sincronizarCamaras?(lecturas: { id: string; camara: string; placa: string; momento: string }[]): Promise<unknown>;
   emitirDte(venta: VentaParaCentral): Promise<DteEmitido>;
   sincronizar(ventas: VentaParaCentral[]): Promise<{ nuevas: number; duplicadas: number }>;
   transmitirContingencia(ventas: VentaParaCentral[]): Promise<ContingenciaTransmitida[]>;
@@ -99,6 +110,18 @@ export class ClienteCentralHttp implements ClienteCentral {
   catalogos() {
     return this.llamar<unknown>('GET', '/catalogos');
   }
+
+  enviarEstado(estado: EstadoParaCentral) {
+    return this.llamar<unknown>('POST', '/sync/estado', estado);
+  }
+
+  sincronizarBitacora(entradas: { id: string; momento: string; usuario: string; accion: string }[]) {
+    return this.llamar<unknown>('POST', '/sync/bitacora', { entradas });
+  }
+
+  sincronizarCamaras(lecturas: { id: string; camara: string; placa: string; momento: string }[]) {
+    return this.llamar<unknown>('POST', '/sync/camaras', { lecturas });
+  }
 }
 
 /** Envoltura para demos: permite simular que Hacienda o la central no responden. */
@@ -131,5 +154,17 @@ export class CentralSimulable implements ClienteCentral {
 
   catalogos() {
     return this.real.catalogos();
+  }
+
+  enviarEstado(e: EstadoParaCentral) {
+    return this.real.enviarEstado?.(e) ?? Promise.resolve();
+  }
+
+  sincronizarBitacora(e: { id: string; momento: string; usuario: string; accion: string }[]) {
+    return this.real.sincronizarBitacora?.(e) ?? Promise.resolve();
+  }
+
+  sincronizarCamaras(l: { id: string; camara: string; placa: string; momento: string }[]) {
+    return this.real.sincronizarCamaras?.(l) ?? Promise.resolve();
   }
 }

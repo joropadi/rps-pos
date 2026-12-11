@@ -232,3 +232,76 @@ describe('Caja', () => {
     expect(buf.toString('latin1')).toContain('Hola canon');
   });
 });
+
+describe('Caja conectada a la administración central', () => {
+  let ahora: Date;
+  const enviados: Record<string, unknown[]> = { estado: [], bitacora: [], camaras: [] };
+  const tarifasBase = async () => (await import('@rps/tarifas')).TARIFAS_RPS_2026;
+
+  const central = (catalogo: () => Promise<unknown>): ClienteCentral => ({
+    emitirDte: async () => ({ numeroControl: 'DTE-01-S002P001-000000000000001', codigoGeneracion: 'C', sello: 'S' }),
+    sincronizar: async (vs) => ({ nuevas: vs.length, duplicadas: 0 }),
+    transmitirContingencia: async () => [],
+    sincronizarTurnos: async () => ({}),
+    catalogos: catalogo,
+    enviarEstado: async (e) => enviados.estado!.push(e),
+    sincronizarBitacora: async (e) => enviados.bitacora!.push(...e),
+    sincronizarCamaras: async (l) => enviados.camaras!.push(...l),
+  });
+
+  beforeEach(() => {
+    ahora = new Date('2026-12-10T18:30:00-06:00');
+    for (const k of Object.keys(enviados)) enviados[k] = [];
+  });
+
+  it('descarga usuarios, datos del parqueo y cobra con la tarifa vigente a la entrada', async () => {
+    const base = await tarifasBase();
+    const nueva = { ...base, porTipo: { ...base.porTipo, liviano: { diurna: 5, nocturna: 5 } } };
+    const caja = new Caja(abrirDb(':memory:'), {
+      cajaId: 'octava-1',
+      parqueo: PARQUEO,
+      secretoQr: 's',
+      reloj: () => ahora,
+      central: central(async () => ({
+        tarifas: nueva,
+        versionesTarifas: [
+          { desde: '2026-01-01T00:00:00Z', tabla: base },
+          { desde: '2026-12-11T00:30:00Z', tabla: nueva }, // 18:30 hora local del 10 dic
+        ],
+        usuarios: [{ usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero', sal: 'a', hash: 'b' }],
+        parqueo: { ...PARQUEO, nombre: 'La Octava Centro', capacidad: 1 },
+      })),
+    });
+    expect(await caja.actualizarCatalogos()).toBe(true);
+    expect(caja.usuarios().map((u) => u.usuario)).toEqual(['alopez']);
+    expect(caja.parqueo).toMatchObject({ nombre: 'La Octava Centro', capacidad: 1 });
+    caja.abrirTurno('Ana López', 0);
+    ahora = new Date('2026-12-10T18:00:00-06:00');
+    const antes = caja.emitirBoleto({ placa: 'P1' });
+    ahora = new Date('2026-12-10T19:10:00-06:00');
+    // Boleto que entró antes del cambio: tabla anterior (18:00 diurna $1 + 19:00 nocturna $2).
+    expect(caja.cotizar(antes.boleto.numero).cobro.total).toBe(3);
+
+    // Capacidad 1: el segundo vehículo necesita autorización.
+    expect(() => caja.emitirBoleto({ placa: 'P2' })).toThrow(/Parqueo lleno: 1 de 1/);
+    const autorizado = caja.emitirBoleto({ placa: 'P2', autorizadoPor: 'Administrador RPS' });
+    ahora = new Date('2026-12-10T19:50:00-06:00');
+    // Boleto que entró después del cambio: tabla nueva ($5 la hora).
+    expect(caja.cotizar(autorizado.boleto.numero).cobro.total).toBe(5);
+    expect(caja.bitacoraReciente()[0]!.accion).toContain('Entrada autorizada con el parqueo lleno');
+  });
+
+  it('sube estado, bitácora y lecturas de cámara una sola vez', async () => {
+    const caja = new Caja(abrirDb(':memory:'), { cajaId: 'octava-1', parqueo: PARQUEO, secretoQr: 's', reloj: () => ahora, central: central(async () => ({})) });
+    caja.abrirTurno('Ana López', 25);
+    caja.emitirBoleto({ placa: 'P123456' });
+    caja.registrarCamara('entrada', 'p123456');
+    expect(await caja.sincronizarCamaras()).toBe(1);
+    expect(await caja.sincronizarCamaras()).toBe(0);
+    expect(enviados.camaras).toEqual([expect.objectContaining({ camara: 'entrada', placa: 'P123456' })]);
+    expect(await caja.sincronizarBitacora()).toBe(1);
+    expect(await caja.sincronizarBitacora()).toBe(0);
+    expect(await caja.enviarEstado()).toBe(true);
+    expect(enviados.estado![0]).toEqual({ turno: { cajero: 'Ana López', abiertoEn: expect.any(String), documentos: 0, total: 0 }, colaContingencia: 0, vehiculosDentro: 1, placasDentro: ['P123456'] });
+  });
+});

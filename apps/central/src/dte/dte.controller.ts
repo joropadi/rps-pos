@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { TARIFAS_RPS_2026, calcularCobro, desglosarIva } from '@rps/tarifas';
+import { calcularCobro, desglosarIva, tarifaVigente, type VersionTarifas } from '@rps/tarifas';
+import { TarifasRepository } from '../admin/administracion';
 import { CajaActual, CajaGuard } from '../comun/auth';
 import { fechaOperacion } from '../comun/fechas';
 import { ZodPipe } from '../comun/zod.pipe';
@@ -18,14 +19,14 @@ const LoteContingenciaSchema = z.object({
 });
 
 /** Arma la solicitud al motor DTE y el registro de la venta a partir de lo que envía la caja. */
-function preparar(parqueo: Parqueo, caja: Caja, v: Venta): { solicitud: SolicitudDte; registro: VentaRegistro } {
+function preparar(parqueo: Parqueo, caja: Caja, v: Venta, versiones: VersionTarifas[]): { solicitud: SolicitudDte; registro: VentaRegistro } {
   const cobro = calcularCobro({
     tipo: v.tipo,
     entrada: v.entrada,
     salida: v.salida,
     boletoPerdido: v.boletoPerdido,
     horario: parqueo.horario,
-    tabla: TARIFAS_RPS_2026,
+    tabla: tarifaVigente(versiones, v.entrada),
   });
   const { gravada, iva } = desglosarIva(v.total);
   const coincide = Math.round(cobro.total * 100) === Math.round(v.total * 100);
@@ -77,6 +78,7 @@ export class DteController {
   constructor(
     private readonly motor: MotorDte,
     private readonly ventas: VentasRepository,
+    private readonly tarifas: TarifasRepository,
   ) {}
 
   /**
@@ -87,7 +89,7 @@ export class DteController {
   @Post('consumidor-final')
   @HttpCode(200)
   async emitir(@CajaActual() caja: Caja, @Body(new ZodPipe(VentaSchema)) v: Venta): Promise<RespuestaDte & { ventaId: string }> {
-    const { solicitud, registro } = preparar(PARQUEOS[caja.parqueoId]!, caja, { ...v, dte: undefined });
+    const { solicitud, registro } = preparar(PARQUEOS[caja.parqueoId]!, caja, { ...v, dte: undefined }, await this.tarifas.versiones());
     await this.ventas.guardar([registro]);
     try {
       const r = await this.motor.emitir(solicitud);
@@ -110,7 +112,8 @@ export class DteController {
   @HttpCode(200)
   async contingencia(@CajaActual() caja: Caja, @Body(new ZodPipe(LoteContingenciaSchema)) lote: z.infer<typeof LoteContingenciaSchema>) {
     const parqueo = PARQUEOS[caja.parqueoId]!;
-    const preparados = lote.ventas.map((v) => ({ v, ...preparar(parqueo, caja, v) }));
+    const versiones = await this.tarifas.versiones();
+    const preparados = lote.ventas.map((v) => ({ v, ...preparar(parqueo, caja, v, versiones) }));
     await this.ventas.guardar(preparados.map((p) => p.registro));
     let resultados: { codigoGeneracion: string; sello: string }[];
     try {

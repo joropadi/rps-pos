@@ -29,9 +29,16 @@ export interface Resumen {
   }[];
 }
 
+export interface Fugas {
+  lecturasEntrada: number;
+  casos: { parqueo: Parqueo; placa: string; entrada: string; salida: string | null; resultado: 'Salió sin pagar' | 'Error de lectura de placa' | 'Pendiente de revisión'; placaBoleto: string | null }[];
+}
+
 export interface Ocupacion {
   parqueos: {
     parqueo: Parqueo;
+    capacidad: number;
+    dentroAhora: number;
     diasOperados: number;
     entradasPorHora: number[];
     ocupacion: number[][];
@@ -40,6 +47,7 @@ export interface Ocupacion {
 }
 
 export interface Cierres {
+  abiertos: { cajaId: string; parqueo: Parqueo; cajero: string; abiertoEn: string; documentos: number; total: number; reportadoEn: string }[];
   turnos: {
     id: string;
     parqueo: Parqueo;
@@ -58,30 +66,73 @@ export interface Cierres {
 }
 
 export interface Contingencia {
-  eventos: { parqueo: Parqueo; cajaId: string; inicio: string; fin: string; documentos: number; pendientes: number; transmitidaEn: string | null }[];
+  enColaLocal: { cajaId: string; parqueo: Parqueo; documentos: number; reportadoEn: string }[];
+  eventos: { parqueo: Parqueo; cajaId: string; inicio: string; fin: string; documentos: number; pendientes: number; transmitidaEn: string | null; motivo: string }[];
 }
 
 export interface Libro {
   filas: { parqueo: Parqueo; fecha: string; del: string | null; al: string | null; documentos: number; gravada: number; iva: number; total: number }[];
 }
 
-export class ErrorCentral extends Error {}
+export class ErrorCentral extends Error {
+  constructor(
+    mensaje: string,
+    readonly status = 0,
+  ) {
+    super(mensaje);
+  }
+}
 
-async function llamar<T>(ruta: string): Promise<T> {
+/** Nombre de quien usa el panel, para la bitácora de la central. */
+async function quien(): Promise<string> {
+  try {
+    const { cookies } = await import('next/headers');
+    const { COOKIE_SESION, verificarToken } = await import('./sesion');
+    return verificarToken((await cookies()).get(COOKIE_SESION)?.value, process.env.SESION_SECRETO)?.nombre ?? 'panel';
+  } catch {
+    return 'panel';
+  }
+}
+
+export async function llamar<T>(ruta: string, opciones: { metodo?: 'GET' | 'POST' | 'PATCH'; cuerpo?: unknown; usuario?: string } = {}): Promise<T> {
   const url = process.env.CENTRAL_URL;
   const clave = process.env.CENTRAL_ADMIN_KEY;
   if (!url || !clave) throw new ErrorCentral('Faltan CENTRAL_URL o CENTRAL_ADMIN_KEY en la configuración del panel.');
   let r: Response;
   try {
-    r = await fetch(`${url.replace(/\/$/, '')}/api/v1${ruta}`, { headers: { 'x-admin-key': clave }, cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    r = await fetch(`${url.replace(/\/$/, '')}/api/v1${ruta}`, {
+      method: opciones.metodo ?? 'GET',
+      headers: {
+        'x-admin-key': clave,
+        'x-usuario': encodeURIComponent(opciones.usuario ?? (await quien())),
+        ...(opciones.cuerpo !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: opciones.cuerpo !== undefined ? JSON.stringify(opciones.cuerpo) : undefined,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20000),
+    });
   } catch {
     throw new ErrorCentral('No se pudo conectar con la API central.');
   }
-  if (!r.ok) throw new ErrorCentral(`La API central respondió ${r.status}.`);
+  if (!r.ok) {
+    const cuerpo = (await r.json().catch(() => null)) as { mensaje?: string; message?: string | string[]; errores?: { campo: string; detalle: string }[] } | null;
+    const detalle = cuerpo?.errores?.map((e) => e.detalle).join(' · ');
+    const m = cuerpo?.mensaje && cuerpo.mensaje !== 'Datos inválidos' ? cuerpo.mensaje : detalle || (typeof cuerpo?.message === 'string' ? cuerpo.message : null);
+    throw new ErrorCentral(m || `La API central respondió ${r.status}.`, r.status);
+  }
   return (await r.json()) as T;
 }
 
+export interface ParqueoFiltro {
+  id: string;
+  nombre: string;
+  capacidad: number;
+  activo: boolean;
+}
+
 export const reporte = {
+  parqueos: () => llamar<{ parqueos: ParqueoFiltro[] }>('/reportes/parqueos'),
+  fugas: (f: Filtro) => llamar<Fugas>(`/reportes/fugas?${consulta(f)}`),
   cajeros: (f: Filtro) => llamar<{ cajeros: string[] }>(`/reportes/cajeros?${consulta({ ...f, cajero: '' })}`),
   resumen: (f: Filtro) => llamar<Resumen>(`/reportes/resumen?${consulta(f)}`),
   ocupacion: (f: Filtro) => llamar<Ocupacion>(`/reportes/ocupacion?${consulta(f)}`),
@@ -105,4 +156,11 @@ export async function saludCentral(): Promise<{ estado: string; baseDeDatos: str
   } catch (e) {
     return { estado: e instanceof Error ? e.message : 'sin conexión', baseDeDatos: 'desconocido' };
   }
+}
+
+/** Color de cada parqueo por su posición en la lista completa, para que no cambie al filtrar. */
+export async function coloresParqueos(): Promise<(id: string) => 's1' | 's2' | 's3' | 's4'> {
+  const { colorParqueo } = await import('./formato');
+  const ids = (await reporte.parqueos().catch(() => ({ parqueos: [] as ParqueoFiltro[] }))).parqueos.map((p) => p.id);
+  return (id) => colorParqueo(Math.max(0, ids.indexOf(id)));
 }

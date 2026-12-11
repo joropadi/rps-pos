@@ -1,15 +1,15 @@
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
-import { COOKIE_SESION, verificarToken } from '@/lib/sesion';
+import { obtenerSesion, puedeVer, SECCIONES, type Seccion } from '@/lib/acceso';
 import { cerrarSesion } from '../acciones';
 import { BotonTema, Menu } from '../componentes';
 
 export const dynamic = 'force-dynamic';
 
 export default async function LayoutPanel({ children }: { children: ReactNode }) {
-  const sesion = verificarToken((await cookies()).get(COOKIE_SESION)?.value, process.env.SESION_SECRETO);
+  const sesion = await obtenerSesion();
   if (!sesion) redirect('/login');
+  const permitidas = (Object.keys(SECCIONES) as Seccion[]).filter((s) => puedeVer(sesion.rol, s));
   return (
     <>
       <header className="top">
@@ -17,10 +17,10 @@ export default async function LayoutPanel({ children }: { children: ReactNode })
           <img className="rlogo" src="/logo.png" alt="Republic Parking System de Centro América" width={77} height={52} />
         </div>
         <div className="who">
-          <span className="av">{sesion.usuario.slice(0, 2).toUpperCase()}</span>
+          <span className="av">{sesion.nombre.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
           <span>
-            <b>{sesion.usuario}</b>
-            <small>Panel de reportes</small>
+            <b>{sesion.nombre}</b>
+            <small>{sesion.rol}</small>
           </span>
         </div>
         <BotonTema />
@@ -35,7 +35,7 @@ export default async function LayoutPanel({ children }: { children: ReactNode })
       </header>
       <div className="app">
         <Suspense fallback={<nav />}>
-          <Menu />
+          <Menu permitidas={permitidas} />
         </Suspense>
         <main>{children}</main>
       </div>

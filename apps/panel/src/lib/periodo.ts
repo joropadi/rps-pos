@@ -26,15 +26,16 @@ export function opcionesPeriodo(ahora = new Date()): OpcionPeriodo[] {
   ];
 }
 
-export const PARQUEOS_FILTRO = [
-  { valor: 'ambos', etiqueta: 'Ambos, por separado' },
-  { valor: 'octava', etiqueta: 'La Octava' },
-  { valor: 'cruzroja', etiqueta: 'Cruz Roja' },
+/** Opciones del filtro de parqueo: todos (cada uno por separado) o uno. */
+export const opcionesParqueo = (parqueos: { id: string; nombre: string }[]) => [
+  { valor: 'ambos', etiqueta: parqueos.length > 2 ? 'Todos, por separado' : 'Ambos, por separado' },
+  ...parqueos.map((p) => ({ valor: p.id, etiqueta: p.nombre })),
 ];
 
 export interface Filtro {
   periodo: string;
-  parqueo: 'ambos' | 'octava' | 'cruzroja';
+  /** 'ambos' es todos los parqueos, cada uno por separado. */
+  parqueo: string;
   desde: string;
   hasta: string;
   etiqueta: string;
@@ -46,7 +47,7 @@ export function leerFiltro(p: { periodo?: string; parqueo?: string; cajero?: str
   const hoy = hoyLocal(ahora);
   const opciones = opcionesPeriodo(ahora);
   const periodo = opciones.some((o) => o.valor === p.periodo) ? p.periodo! : '30';
-  const parqueo = p.parqueo === 'octava' || p.parqueo === 'cruzroja' ? p.parqueo : 'ambos';
+  const parqueo = p.parqueo && /^[a-z0-9-]{2,24}$/.test(p.parqueo) ? p.parqueo : 'ambos';
   let desde = hoy;
   let hasta = hoy;
   if (periodo.startsWith('m-')) {
