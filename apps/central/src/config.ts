@@ -62,6 +62,12 @@ export interface Config {
   cajas: Caja[];
   claveAdmin: string;
   dte: { modo: 'simulado' | 'http'; url?: string; token?: string; timeoutMs: number };
+  /** Alertas: cada cuánto se evalúan (0 = solo al consultarlas) y a quién se envían por correo. */
+  alertas?: {
+    intervaloSeg: number;
+    correos: string[];
+    smtp?: { host: string; puerto: number; seguro: boolean; usuario?: string; clave?: string; remitente: string };
+  };
 }
 
 /**
@@ -91,6 +97,13 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cajas: leerCajas(env.CAJAS),
     claveAdmin: env.ADMIN_API_KEY,
     dte: { modo, url: env.DTE_URL, token: env.DTE_TOKEN, timeoutMs: Number(env.DTE_TIMEOUT_MS ?? 8000) },
+    alertas: {
+      intervaloSeg: Number(env.ALERTAS_INTERVALO_SEG ?? 0),
+      correos: (env.ALERTAS_CORREOS ?? '').split(/[;,]/).map((c) => c.trim()).filter(Boolean),
+      smtp: env.SMTP_HOST
+        ? { host: env.SMTP_HOST, puerto: Number(env.SMTP_PUERTO ?? 587), seguro: env.SMTP_SEGURO === 'true', usuario: env.SMTP_USUARIO, clave: env.SMTP_CLAVE, remitente: env.SMTP_REMITENTE ?? 'alertas@republicparking.com.sv' }
+        : undefined,
+    },
   };
 }
 

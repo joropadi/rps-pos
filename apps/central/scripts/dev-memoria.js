@@ -14,6 +14,7 @@ const { MotorDteSimulado } = require('../dist/dte/motor-dte');
 (async () => {
   const env = {
     ADMIN_API_KEY: 'local-admin',
+    ALERTAS_INTERVALO_SEG: '60',
     CAJAS: 'octava-1:octava:local-octava;cruzroja-1:cruzroja:local-cruz',
     ...process.env,
   };

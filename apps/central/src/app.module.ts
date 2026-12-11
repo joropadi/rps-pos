@@ -4,6 +4,9 @@ import { AdminController } from './admin/admin.controller';
 import { BitacoraRepository, TarifasRepository, UsuariosRepository } from './admin/administracion';
 import { ParqueosRepository } from './admin/parqueos';
 import { CatalogosController } from './catalogos/catalogos.controller';
+import { AlertasController, AlertasService, CasosFugaRepository, FugasController } from './alertas/alertas';
+import { CierreDiarioController, CierreDiarioService, CierresRepository, PeriodosRepository } from './cierres/cierres';
+import { MensualController, MensualService } from './mensual/mensual';
 import { OficinaController } from './oficina/oficina.controller';
 import { OperacionController, SyncOperacionController } from './operacion/operacion.controller';
 import { ReglasRepository } from './operacion/reglas';
@@ -31,7 +34,7 @@ export class AppModule {
   static con(config: Config, pool: Pool, motor: MotorDte = crearMotorDte(config)): DynamicModule {
     return {
       module: AppModule,
-      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, AdminController, OficinaController, OperacionController, SyncOperacionController],
+      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, AdminController, OficinaController, OperacionController, SyncOperacionController, CierreDiarioController, MensualController, AlertasController, FugasController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: POOL, useValue: pool },
@@ -46,6 +49,12 @@ export class AppModule {
         EstadoCajasRepository,
         CamarasRepository,
         ReglasRepository,
+        CierresRepository,
+        PeriodosRepository,
+        CierreDiarioService,
+        MensualService,
+        AlertasService,
+        CasosFugaRepository,
         CajaGuard,
         AdminGuard,
       ],

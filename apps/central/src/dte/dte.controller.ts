@@ -10,6 +10,7 @@ import { ZodPipe } from '../comun/zod.pipe';
 import { PARQUEOS, type Caja } from '../config';
 import { VentaSchema, type Venta } from '../ventas/ventas.schema';
 import { VentasRepository } from '../ventas/ventas.repository';
+import { PeriodosRepository } from '../cierres/cierres';
 import { MotorDte, MotorDteNoDisponible, type RespuestaDte } from './motor-dte';
 
 const LoteContingenciaSchema = z.object({
@@ -30,6 +31,7 @@ export class DteController {
     private readonly reglas: ReglasRepository,
     private readonly oficina: OficinaRepository,
     private readonly bitacora: BitacoraRepository,
+    private readonly periodos: PeriodosRepository,
   ) {}
 
   /** Tarifas, eventos, convenios y clientes con los que la central verifica cada cobro. */
@@ -113,6 +115,7 @@ export class DteController {
     const v = await this.ventas.buscar(b.ventaId);
     if (!v || v.cajaId !== caja.id) throw new NotFoundException({ mensaje: 'Venta no encontrada en esta caja.' });
     if (v.anulada) return { ok: true, yaAnulada: true };
+    await this.periodos.exigirAbierto(v.fechaOperacion, 'La venta');
     if (v.dteEstado !== 'sellado' && v.dteEstado !== 'sin_dte') {
       throw new ConflictException({ mensaje: 'La factura sigue en contingencia: transmítala a Hacienda antes de anularla.' });
     }

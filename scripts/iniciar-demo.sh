@@ -79,7 +79,7 @@ for puerto in 3000 3001 8080 8081; do
 done
 
 # 5. Servicios
-echo "Cargando 3 meses de datos de demo en la API central (menos de un minuto)..."
+echo "Cargando 3 meses de datos de demo en la API central (1 a 2 minutos)..."
 (cd apps/central && PORT=3000 node scripts/dev-memoria.js) > "$LOGS/central.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 180); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null 2>&1 && break; sleep 1; done

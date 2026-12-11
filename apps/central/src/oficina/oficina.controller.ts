@@ -1,3 +1,5 @@
+import { PeriodosRepository } from '../cierres/cierres';
+import { fechaLocal } from '../comun/fechas';
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { BitacoraRepository } from '../admin/administracion';
@@ -42,6 +44,7 @@ export class OficinaController {
   constructor(
     private readonly oficina: OficinaRepository,
     private readonly bitacora: BitacoraRepository,
+    private readonly periodos: PeriodosRepository,
   ) {}
 
   @Get('clientes')
@@ -94,6 +97,7 @@ export class OficinaController {
 
   @Post('documentos')
   async emitir(@UsuarioPanel() quien: string, @Body(new ZodPipe(DocumentoSchema)) b: z.infer<typeof DocumentoSchema>) {
+    await this.periodos.exigirAbierto(fechaLocal(Date.now()), 'El documento');
     try {
       const d = await this.oficina.emitir(b, quien);
       await this.bitacora.registrar({

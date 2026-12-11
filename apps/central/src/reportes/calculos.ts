@@ -214,7 +214,8 @@ export interface FilaLibro {
 /** Libro de ventas a consumidor final: un renglón por día y parqueo. */
 export function libroVentas(filas: FilaReporte[]): FilaLibro[] {
   const m = new Map<string, FilaLibro>();
-  for (const x of filas) {
+  // Solo facturas a consumidor final con DTE; los créditos fiscales de caja van al libro de contribuyentes.
+  for (const x of filas.filter((f) => f.tipoDte !== '03' && f.total > 0 && !f.anulada)) {
     const k = `${x.parqueoId}|${x.fecha}`;
     const l = m.get(k) ?? { parqueoId: x.parqueoId, fecha: x.fecha, del: null, al: null, documentos: 0, gravada: 0, iva: 0, total: 0 };
     l.documentos++;

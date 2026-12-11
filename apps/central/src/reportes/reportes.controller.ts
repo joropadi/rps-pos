@@ -5,6 +5,7 @@ import { ZodPipe } from '../comun/zod.pipe';
 import { PARQUEOS, parqueosActivos } from '../config';
 import { CamarasRepository, EstadoCajasRepository } from '../ventas/estado-cajas';
 import { fechaLocal } from '../comun/fechas';
+import { CasosFugaRepository, claveFuga } from '../alertas/alertas';
 import { TurnosRepository } from '../ventas/turnos';
 import { VentasRepository } from '../ventas/ventas.repository';
 import { eventosContingencia, fechasDelRango, fugas, libroVentas, ocupacion, periodoAnterior, resumen } from './calculos';
@@ -31,6 +32,7 @@ export class ReportesController {
     private readonly turnos: TurnosRepository,
     private readonly estados: EstadoCajasRepository,
     private readonly camaras: CamarasRepository,
+    private readonly casos: CasosFugaRepository,
   ) {}
 
   private ids(f: Filtro) {
@@ -156,12 +158,15 @@ export class ReportesController {
     for (const e of estados) dentro.set(e.parqueoId, new Set([...(dentro.get(e.parqueoId) ?? []), ...e.datos.placasDentro]));
     const lim = new Date(hasta).getTime();
     const casos = fugas(lecturas, filas, dentro).filter((x) => x.entrada <= lim && this.ids(f).includes(x.parqueoId));
+    const seguimiento = await this.casos.todos();
     return {
       desde: f.desde,
       hasta: f.hasta,
       lecturasEntrada: lecturas.filter((l) => l.camara === 'entrada' && l.momento <= lim).length,
       casos: casos.map((c) => ({
         ...c,
+        clave: claveFuga(c.parqueoId, c.placa, c.entrada),
+        caso: seguimiento.get(claveFuga(c.parqueoId, c.placa, c.entrada)) ?? null,
         parqueo: this.nombre(c.parqueoId),
         entrada: new Date(c.entrada).toISOString(),
         salida: c.salida ? new Date(c.salida).toISOString() : null,

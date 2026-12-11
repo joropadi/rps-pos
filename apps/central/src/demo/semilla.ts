@@ -8,6 +8,7 @@ import { TARIFAS_RPS_2026, calcularCobro, desglosarIva, type TipoVehiculo } from
 import { fechaOperacion } from '../comun/fechas';
 import { PARQUEOS } from '../config';
 import { hashClave } from '../admin/administracion';
+import { fechaLocal } from '../comun/fechas';
 import { calcularDocumento, PUNTO_VENTA_OFICINA } from '../oficina/oficina';
 
 function generador(semilla: number) {
@@ -170,16 +171,34 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
     porTurno.set(k, t);
   }
   let turnos = 0;
+  const ultimaFecha = fechas.at(-1)!;
+  const recientes = new Set(fechas.slice(-2));
+  // Por jornada y parqueo: efectivo a depositar y tarjeta, para depósitos, lotes y cierres diarios de la demo.
+  const jornadas = new Map<string, { parqueo: string; fecha: string; deposito: number; tarjeta: number; ventas: number }>();
   for (const t of porTurno.values()) {
     const total = Math.round(t.total * 100) / 100;
     const tarjeta = Math.round(t.tarjeta * 100) / 100;
     const efectivo = Math.round((total - tarjeta) * 100) / 100;
     const dif = R() < 0.08 ? Math.round((R() - 0.5) * 400) / 100 : 0;
+    const declarado = Math.round((25 + efectivo + dif) * 100) / 100;
+    // Las diferencias de los últimos dos días siguen pendientes de revisión del supervisor.
+    const revision = dif === 0 ? 'no_requiere' : recientes.has(t.fecha) ? 'pendiente' : 'aprobado';
     await pool.query(
-      `INSERT INTO turnos (id, parqueo_id, caja_id, cajero, abierto_en, cerrado_en, fecha_operacion, fondo, documentos, total_ventas, declarado, diferencia, total_efectivo, total_tarjeta)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [randomUUID(), t.parqueo, `${t.parqueo}-1`, t.cajero, isoLocal(t.ini), isoLocal(t.fin), t.fecha, 25, t.docs, total, Math.round((25 + efectivo + dif) * 100) / 100, dif, efectivo, tarjeta],
+      `INSERT INTO turnos (id, parqueo_id, caja_id, cajero, abierto_en, cerrado_en, fecha_operacion, fondo, documentos, total_ventas, declarado, diferencia, total_efectivo, total_tarjeta,
+         fondo_queda, justificacion, revision_estado, revisado_por, revisado_en, comentario_revision)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+      [
+        randomUUID(), t.parqueo, `${t.parqueo}-1`, t.cajero, isoLocal(t.ini), isoLocal(t.fin), t.fecha, 25, t.docs, total, declarado, dif, efectivo, tarjeta,
+        25, dif ? (dif < 0 ? 'Faltante al contar; se revisó la gaveta' : 'Sobrante: cliente no esperó el cambio') : null,
+        revision, revision === 'aprobado' ? 'Sandra Gómez' : null, revision === 'aprobado' ? isoLocal(t.fin + 3_600_000) : null, revision === 'aprobado' ? 'Justificación aceptada' : null,
+      ],
     );
+    const kj = `${t.parqueo}|${t.fecha}`;
+    const j = jornadas.get(kj) ?? { parqueo: t.parqueo, fecha: t.fecha, deposito: 0, tarjeta: 0, ventas: 0 };
+    j.deposito = Math.round((j.deposito + declarado - 25) * 100) / 100;
+    j.tarjeta = Math.round((j.tarjeta + tarjeta) * 100) / 100;
+    j.ventas = Math.round((j.ventas + total) * 100) / 100;
+    jornadas.set(kj, j);
     turnos++;
     await pool.query('INSERT INTO bitacora (id, momento, origen, parqueo_id, usuario, accion) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12)', [
       randomUUID(), isoLocal(t.ini), `caja ${t.parqueo}-1`, t.parqueo, t.cajero, 'Apertura de turno con fondo de $25.00',
@@ -261,6 +280,60 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
       lote.flat(),
     );
   }
+  // Cierre diario aprobado (con depósito y cierre de lote) de todas las jornadas menos las dos últimas.
+  for (const j of jornadas.values()) {
+    if (recientes.has(j.fecha) || j.fecha > ultimaFecha) continue;
+    const siguiente = fechas[fechas.indexOf(j.fecha) + 1] ?? j.fecha;
+    if (j.deposito > 0) {
+      await pool.query('INSERT INTO depositos (id, parqueo_id, fecha, banco, cuenta, boleta, monto, fecha_deposito, registrado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [
+        randomUUID(), j.parqueo, j.fecha, 'Banco Agrícola', '0123-456789', String(100000 + Math.floor(R() * 899999)), j.deposito, siguiente, 'Sandra Gómez',
+      ]);
+    }
+    if (j.tarjeta > 0) {
+      await pool.query('INSERT INTO lotes_tarjeta (id, parqueo_id, fecha, terminal, lote, monto, registrado_por) VALUES ($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), j.parqueo, j.fecha, `POS-${j.parqueo === 'octava' ? 1 : 2}`, String(Math.floor(R() * 9000) + 1000), j.tarjeta, 'Sandra Gómez']);
+    }
+    await pool.query("INSERT INTO cierres_diarios (parqueo_id, fecha, estado, resumen, comentario, aprobado_por, aprobado_en) VALUES ($1,$2,'aprobado',$3,NULL,'Sandra Gómez',$4)", [
+      j.parqueo, j.fecha, JSON.stringify({ ventas: { total: j.ventas }, efectivo: { aDepositar: j.deposito, depositado: j.deposito }, tarjetas: { vendido: j.tarjeta, lotes: j.tarjeta } }), isoLocal(enLocal(siguiente, 9)),
+    ]);
+  }
+  // Meses anteriores completos: cerrados.
+  for (const m of [...new Set(fechas.map((f) => f.slice(0, 7)))].filter((m) => m < ultimaFecha.slice(0, 7))) {
+    await pool.query("INSERT INTO periodos (periodo, estado, cerrado_por, cerrado_en) VALUES ($1, 'cerrado', 'Administrador RPS', $2)", [m, isoLocal(enLocal(`${m}-28`, 10) + 5 * 86_400_000)]);
+  }
+  // Eventos de control de las cajas: cortesías, retiros, depuraciones, reimpresiones y anulaciones.
+  const tiposEv: [string, number, number | null, boolean][] = [
+    ['cortesia', 0.25, 2, true], ['retiro', 0.6, 40, true], ['boleto_depurado', 0.08, null, true], ['reimpresion_factura', 0.3, 2, false], ['boleto_anulado', 0.1, null, true], ['convenio', 0.5, 1, false],
+  ];
+  const evs: unknown[][] = [];
+  for (const fecha of fechas) {
+    for (const parqueoId of ['octava', 'cruzroja'] as const) {
+      for (const [tipo, p, monto, aut] of tiposEv) {
+        if (R() > p) continue;
+        const cajero = CAJEROS[parqueoId][Math.floor(R() * CAJEROS[parqueoId].length)]!;
+        evs.push([`${parqueoId}-1:demo-${randomUUID()}`, `${parqueoId}-1`, parqueoId, tipo, isoLocal(enLocal(fecha, 8 + Math.floor(R() * 12), Math.floor(R() * 60))), cajero, aut ? 'Sandra Gómez' : null, monto, JSON.stringify({ motivo: tipo === 'cortesia' ? 'Vehículo de emergencia' : tipo === 'boleto_depurado' ? 'No está en el parqueo al hacer inventario' : tipo === 'boleto_anulado' ? 'Placa mal digitada' : 'Demo' })]);
+      }
+    }
+  }
+  for (let i = 0; i < evs.length; i += 200) {
+    const lote = evs.slice(i, i + 200);
+    await pool.query(
+      `INSERT INTO eventos_control (id, caja_id, parqueo_id, tipo, momento, usuario, autorizado_por, monto, detalle) VALUES ${lote.map((_, k) => `(${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((j) => `$${k * 9 + j}`).join(',')})`).join(',')}`,
+      lote.flat(),
+    );
+  }
+  // Pagos de clientes: los documentos de más de 45 días están cobrados; algunos más recientes, en parte.
+  const docsOf = await pool.query("SELECT id, total, emitido_en FROM documentos WHERE tipo IN ('CCF', 'FCF')");
+  for (const d of docsOf.rows) {
+    const dias = (enLocal(ultimaFecha, 12) - new Date(d.emitido_en).getTime()) / 86_400_000;
+    const total = Number(d.total);
+    const monto = dias > 45 ? total : dias > 20 && R() < 0.5 ? Math.round(total * 0.5 * 100) / 100 : 0;
+    if (monto > 0) {
+      await pool.query('INSERT INTO cobros (id, documento_id, fecha, monto, forma, referencia, registrado_por) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+        randomUUID(), d.id, fechaLocal(new Date(d.emitido_en).getTime() + Math.min(dias, 30) * 86_400_000), monto, 'Transferencia', `TRF-${Math.floor(R() * 900000) + 100000}`, 'Lucía Herrera',
+      ]);
+    }
+  }
+
   // Convenios con comercios, una tarifa especial de evento y abonos de flota.
   const conv: [string, string, string, number, string | null][] = [
     ['Farmacia San Nicolás (1 hora gratis)', 'horas_gratis', '', 1, null],
