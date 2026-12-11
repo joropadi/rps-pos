@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@rps/tarifas": "0.1.0",
-    "express": "5.1.0"
+    "express": "5.1.0",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@types/express": "5.0.0",
@@ -20,7 +21,10 @@
     "@types/supertest": "6.0.2",
     "supertest": "7.0.0",
     "typescript": "5.6.3",
-    "vitest": "2.1.8"
+    "vitest": "2.1.8",
+    "@types/qrcode": "1.5.5"
   },
-  "engines": { "node": ">=22.13" }
+  "engines": {
+    "node": ">=22.13"
+  }
 }

@@ -1,9 +1,10 @@
 import { HORARIO_CRUZ_ROJA, HORARIO_LA_OCTAVA } from '@rps/tarifas';
 import { Caja, type ParqueoLocal } from './caja';
-import { ClienteCentralHttp } from './central';
+import { CentralSimulable, ClienteCentralHttp, type ClienteCentral } from './central';
 import { abrirDb, respaldar } from './db';
 import { ImpresoraArchivo, ImpresoraTcp, type Impresora } from './impresora';
 import { crearServidor } from './servidor';
+import { leerUsuarios } from './usuarios';
 
 /** Datos base de cada parqueo para que la caja arranque aunque nunca haya tenido internet. */
 const PARQUEOS: Record<string, ParqueoLocal> = {
@@ -44,14 +45,21 @@ async function iniciar() {
   if (!parqueo) throw new Error('PARQUEO debe ser octava o cruzroja');
 
   const db = abrirDb(process.env.DB_RUTA ?? './caja.sqlite');
-  const central = new ClienteCentralHttp(requerida('CENTRAL_URL'), requerida('CAJA_ID'), requerida('CAJA_CLAVE'));
+  const http = new ClienteCentralHttp(requerida('CENTRAL_URL'), requerida('CAJA_ID'), requerida('CAJA_CLAVE'));
+  const demo = process.env.MODO_DEMO === 'true' ? new CentralSimulable(http) : null;
+  const central: ClienteCentral = demo ?? http;
+  const usuarios = leerUsuarios(requerida('CAJA_USUARIOS'));
+  if (!usuarios.length) throw new Error('CAJA_USUARIOS no tiene usuarios');
   const caja = new Caja(db, { cajaId: requerida('CAJA_ID'), parqueo, secretoQr: requerida('SECRETO_QR'), central });
   const carpetaRespaldos = process.env.RESPALDOS_DIR ?? './respaldos';
 
   const app = crearServidor(caja, crearImpresora(process.env.IMPRESORA ?? 'archivo:./impresiones.txt'), {
     pinAdmin: requerida('PIN_ADMIN'),
     tokenCamara: requerida('TOKEN_CAMARA'),
+    usuarios,
+    secretoSesion: requerida('SECRETO_QR'),
     alCerrar: () => respaldar(db, carpetaRespaldos),
+    demo: demo ? { central: demo, claveUsuarios: process.env.CLAVE_DEMO ?? '' } : undefined,
   });
 
   const puerto = Number(process.env.PUERTO ?? 8080);

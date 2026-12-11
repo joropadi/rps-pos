@@ -106,6 +106,8 @@ const paraCentral = (v: VentaLocal): VentaParaCentral => ({
 
 export class Caja {
   private readonly reloj: () => Date;
+  /** Resultado de la última comunicación con Hacienda (a través de la central). */
+  private hacienda: { enLinea: boolean; momento: string } | null = null;
 
   constructor(
     private readonly db: Db,
@@ -120,6 +122,10 @@ export class Caja {
 
   private ahora(): string {
     return isoLocal(this.reloj());
+  }
+
+  bitacoraReciente(limite = 100): { momento: string; usuario: string; accion: string }[] {
+    return this.db.prepare('SELECT momento, usuario, accion FROM bitacora ORDER BY id DESC LIMIT ?').all(limite) as { momento: string; usuario: string; accion: string }[];
   }
 
   bitacora(usuario: string, accion: string): void {
@@ -285,8 +291,10 @@ export class Caja {
     try {
       const r = await this.o.central.emitirDte(base);
       dte = { estado: 'sellado', ...r };
+      this.hacienda = { enLinea: true, momento: this.ahora() };
     } catch (e) {
       if (!(e instanceof SinConexion)) throw e;
+      this.hacienda = { enLinea: false, momento: this.ahora() };
       // PENDIENTE: acordar con el motor DTE el rango de correlativos reservado para contingencia.
       const n = siguienteCorrelativo(this.db, 'dte-contingencia');
       dte = {
@@ -359,8 +367,12 @@ export class Caja {
       let r;
       try {
         r = await this.o.central.transmitirContingencia(lote.map(paraCentral));
+        this.hacienda = { enLinea: true, momento: this.ahora() };
       } catch (e) {
-        if (e instanceof SinConexion) break;
+        if (e instanceof SinConexion) {
+          this.hacienda = { enLinea: false, momento: this.ahora() };
+          break;
+        }
         throw e;
       }
       transaccion(this.db, () => {
@@ -490,6 +502,13 @@ export class Caja {
       vehiculosDentro: (this.db.prepare("SELECT COUNT(*) AS n FROM boletos WHERE estado = 'dentro'").get() as { n: number }).n,
       colaContingencia: this.colaContingencia().length,
       pendientesSincronizar: pend.n,
+      hacienda: this.hacienda,
+      ventasTurno: (() => {
+        const t = this.turnoAbierto();
+        if (!t) return { documentos: 0, totalC: 0 };
+        const r = this.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(total_c), 0) AS t FROM ventas WHERE turno_id = ?').get(t.id) as { n: number; t: number };
+        return { documentos: r.n, totalC: r.t };
+      })(),
       tarifas: this.tarifas(),
     };
   }

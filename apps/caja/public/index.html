@@ -1,176 +1,274 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Caja Republic Parking</title>
+<title>Caja · Republic Parking</title>
+<link rel="icon" href="logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="demo.css">
 <style>
-:root{--top:#0b0f4f;--bg:#f6f7f2;--panel:#fff;--ink:#13242e;--mut:#5a6a72;--line:#dfe3dc;--sea:#d7ecf3;--acc:#d42a30;--ok:#0a7d2c;--warn:#9a5b00;--bad:#c0262d;--blue:#1d63d6}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-button,input,select{font:inherit;color:inherit}
-header{background:var(--top);color:#eaf2f4;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 18px}
-header img{height:46px;border-radius:4px;background:#fff}
-header .lugar{margin-right:auto}header .lugar b{display:block;font-size:17px}header .lugar span{font-size:13px;color:#9fb6bf}
-.chip{font-size:13px;border:1px solid rgba(255,255,255,.3);border-radius:20px;padding:4px 12px;white-space:nowrap}
-.chip.w{background:#f2a600;color:#111;border-color:#f2a600}
-.clock{font:600 15px ui-monospace,monospace}
-nav{display:flex;gap:6px;padding:12px 18px 0;flex-wrap:wrap}
-nav button{min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:30px;background:var(--panel);cursor:pointer;font-weight:600}
-nav button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
-nav kbd{font:11px ui-monospace,monospace;opacity:.7;margin-left:6px}
-main{padding:16px 18px 40px;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start;max-width:1300px}
-@media(max-width:900px){main{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
-h2{margin:0 0 12px;font-size:22px}
-label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
-input{font-size:17px;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
-input:focus{outline:2px solid color-mix(in oklab,var(--blue) 35%,transparent);border-color:var(--blue)}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:12px}
-.btn{min-height:46px;padding:8px 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;width:100%;min-height:56px;font-size:18px}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.placa{font:800 36px ui-monospace,monospace;letter-spacing:4px;text-transform:uppercase;text-align:center;width:min(320px,100%);border:3px solid #13242e;border-radius:10px}
-.tipos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px}
-@media(max-width:600px){.tipos{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.tipos button{min-height:64px;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font-weight:600;font-size:14px}
-.tipos button[aria-pressed=true]{border-color:var(--blue);background:color-mix(in oklab,var(--blue) 10%,#fff)}
-.msg{padding:10px 12px;border-radius:8px;margin:0 0 12px;font-size:15px;border-left:4px solid var(--warn);background:#fff6e5}
-.msg.ok{border-color:var(--ok);background:#e9f6ec}.msg.bad{border-color:var(--bad);background:#fdeceb}
-table{border-collapse:collapse;width:100%;font-size:15px}
-th{text-align:left;font-size:12px;color:var(--mut);border-bottom:1px solid var(--ink);padding:6px}
-td{border-bottom:1px solid var(--line);padding:8px 6px}td.n{text-align:right;font-variant-numeric:tabular-nums}
-tr.sel td{background:var(--sea)}tbody tr{cursor:pointer}
-.total{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
-.total div{border-radius:10px;padding:10px 14px;background:var(--bg);border:1px solid var(--line)}
-.total div:first-child{background:var(--ink);color:#fff}
-.total span{font-size:12px;opacity:.8}.total b{display:block;font-size:32px;font-variant-numeric:tabular-nums}
-.rapidos{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px}.rapidos button{min-height:44px;min-width:58px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-weight:600}
-pre.tiquete{background:#fff;color:#111;font:11.5px/1.45 ui-monospace,monospace;padding:16px;margin:0 auto;white-space:pre;width:max-content;max-width:100%;overflow-x:auto;box-shadow:0 8px 24px rgba(0,0,0,.12);border-radius:4px}
-.vacio{color:var(--mut);text-align:center;padding:30px 10px;border:2px dashed var(--line);border-radius:12px}
+/* Ajustes de la caja real sobre el diseño aprobado de la demo */
 [hidden]{display:none!important}
-</style></head><body>
-<header>
- <img src="logo.png" alt="Republic Parking System de Centro América" width="68" height="46">
- <div class="lugar"><b id="parqueo">Caja</b><span id="turnoTx">Sin turno abierto</span></div>
- <span class="chip" id="chipSync">Sincronizado</span>
- <span class="chip" id="chipCola" hidden></span>
- <span class="clock" id="reloj"></span>
+.rlogo{height:34px;width:auto;border-radius:6px;background:#fff;padding:2px}
+.top .pk{font-size:14px;display:flex;flex-direction:column;line-height:1.2}.top .pk small{color:#9fb6bf;font-size:12px}
+.sw.ro{cursor:default}
+.grid2{grid-template-columns:minmax(0,1fr) 380px}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
+.ticket{width:max-content;max-width:none;white-space:pre;word-break:normal;font-size:11px;padding:18px 14px}
+#tk{overflow-x:auto;padding-bottom:12px}
+.ticket .qr svg{width:120px;height:120px;margin:8px auto}
+.pin{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+nav a.ext svg{opacity:.6}
+.lg-art img{background:#fff;padding:4px}
+</style>
+</head><body class="locked">
+<header class="top" hidden id="topbar">
+ <div class="brand"><img class="rlogo" src="logo.png" alt="Republic Parking"></div>
+ <div class="who"><span class="av" id="whoI"></span><span><b id="whoN"></b><small id="whoR"></small></span></div>
+ <span class="pk"><small>Parqueo</small><b id="pkN"></b></span>
+ <button class="sw" id="mh" type="button"><i></i><span>Hacienda en línea</span></button>
+ <button class="sw" id="theme" type="button" aria-label="Cambiar a modo oscuro"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path id="thIc" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg><span id="thTx">Oscuro</span></button>
+ <span class="clock" id="clock"></span>
+ <button class="sw" id="logout" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Salir</button>
 </header>
+<div class="demo" id="demoBar" hidden>Modo demo: el botón de Hacienda simula una caída para probar la contingencia y puede elegir la hora de salida al cobrar. Las impresiones se guardan en un archivo en lugar de la impresora.</div>
+<div class="app" id="app" hidden><nav id="nav"></nav><main id="main" tabindex="-1"></main></div>
 
-<section id="apertura" hidden><main><div class="card" style="max-width:520px">
- <h2>Apertura de caja</h2><div id="msgA"></div>
- <form id="fA" class="row"><label style="flex:1">Cajero<input id="cajero" required autocomplete="off"></label><label>Fondo de caja (US$)<input id="fondo" type="number" min="0" step="0.01" value="25.00"></label><button class="btn pri">Abrir caja</button></form>
-</div></main></section>
-
-<section id="operacion" hidden>
-<nav><button data-v="entrada" aria-pressed="true">Entrada <kbd>F2</kbd></button><button data-v="salida" aria-pressed="false">Salida y cobro <kbd>F4</kbd></button><button data-v="cierre" aria-pressed="false">Cierre <kbd>F8</kbd></button></nav>
-<main>
- <div class="card">
-  <div id="vEntrada">
-   <h2>Boleto de entrada</h2><div id="msgE"></div>
-   <form id="fE"><div class="row"><input id="placa" class="placa" maxlength="10" placeholder="P123456" autocomplete="off" aria-label="Placa"></div>
-   <div class="tipos" id="tipos"></div><button class="btn pri">Imprimir boleto (Enter)</button></form>
-  </div>
-  <div id="vSalida" hidden>
-   <h2>Salida y cobro</h2><div id="msgS"></div>
-   <div class="row"><label style="flex:1">Escanear QR, boleto o placa<input id="buscar" autocomplete="off"></label></div>
-   <table><thead><tr><th>Boleto</th><th>Placa</th><th>Tipo</th><th class="n">Entrada</th></tr></thead><tbody id="lista"></tbody></table>
-   <div id="cobro" hidden style="margin-top:16px">
-    <table id="lineas"></table>
-    <label style="flex-direction:row;align-items:center;gap:8px;margin:10px 0;font-size:15px;color:var(--ink)"><input type="checkbox" id="perdido" style="min-height:auto;width:20px;height:20px">Recargo por boleto perdido</label>
-    <div class="total"><div><span>Total</span><b id="tot">$0.00</b></div><div><span>Cambio</span><b id="cambio">$0.00</b></div></div>
-    <div class="row"><label>Efectivo recibido<input id="recibido" type="number" step="0.01" min="0"></label></div>
-    <div class="rapidos" id="rapidos"></div>
-    <button class="btn pri" id="cobrar">Cobrar y facturar</button>
-   </div>
-  </div>
-  <div id="vCierre" hidden>
-   <h2>Cierre de caja</h2><div id="msgC"></div>
-   <div id="cola" hidden class="msg bad"></div>
-   <table id="corteTb"></table>
-   <form id="fC" style="margin-top:14px"><div class="row"><label>Efectivo declarado (US$)<input id="declarado" type="number" step="0.01" required></label><label id="pinW" hidden>PIN de administrador<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label></div>
-   <button class="btn pri">Cerrar caja e imprimir corte</button></form>
-  </div>
- </div>
- <div id="tk"><div class="vacio">Aquí aparece el último tiquete impreso</div></div>
-</main>
-</section>
+<div id="login" hidden>
+ <div class="lg-art"><img src="logo.png" alt="Republic Parking">
+  <div><h2>Caja de parqueo y facturación electrónica</h2><p id="lgSub">Entradas, cobros con DTE y cierre de turno.</p></div>
+  <svg class="bars" viewBox="0 0 200 140" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="3"><rect x="10" y="20" width="56" height="110" rx="6"/><rect x="76" y="20" width="56" height="110" rx="6"/><rect x="142" y="20" width="56" height="110" rx="6"/><path d="M30 95V55h10a10 10 0 0 1 0 20H30"/></g></svg></div>
+ <div class="lg-form"><form class="lg-box" id="lgf" novalidate>
+  <h1>Iniciar sesión</h1><p class="sub">Ingrese su usuario y contraseña</p>
+  <label class="fld">Usuario<input id="lgu" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+  <label class="fld">Contraseña<span class="pw"><input id="lgp" type="password" autocomplete="current-password"><button type="button" id="lgs">Mostrar</button></span></label>
+  <div class="lg-err" id="lge" role="alert"></div>
+  <button class="btn pri lg" type="submit">Entrar</button>
+  <div class="demo-users" id="lgDemo" hidden><p>Usuarios de la demo · contraseña <b id="lgClave"></b> para todos</p><div id="lgl"></div></div>
+ </form></div>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <script>
-{
 const $=s=>document.querySelector(s);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=c=>'$'+(c/100).toFixed(2);
-const TIPOS={moto:'Moto',liviano:'V. liviano',camion_pequeno:'Camión pequeño hasta 5 ton',camion_grande:'Camión grande 6 ton en adelante'};
-const hora=iso=>iso.slice(11,16);
-async function api(m,ruta,body){const r=await fetch('/api'+ruta,{method:m,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.mensaje||'Error'),j);return j}
-const msg=(el,t,k='')=>{$(el).innerHTML=t?`<div class="msg ${k}">${esc(t)}</div>`:''};
-const tiquete=t=>{$('#tk').innerHTML=`<pre class="tiquete">${esc(t.texto)}${t.qr?'\n\n[QR] '+esc(t.qr):''}</pre>`};
-let est=null,vista='entrada';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=(n,l=2)=>String(n).padStart(l,'0');
+const money=v=>(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const c2=c=>money(c/100);
+const DOW=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+const fh=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const fd=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
+const fdt=t=>fd(t)+' '+fh(t);
+const localInput=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${fh(d)}`};
+const TY=[['moto','Moto'],['liviano','V. liviano'],['camion_pequeno','Camión pequeño hasta 5 ton'],['camion_grande','Camión grande 6 ton en adelante']];
+const TN=Object.fromEntries(TY);
+const VIC={moto:'<circle cx="9" cy="22" r="5"/><circle cx="37" cy="22" r="5"/><path d="M9 22l8-10h8l4 6h8"/><path d="M25 12l-2-4h-5"/>',liviano:'<path d="M3 20v-5l5-1 5-6h16l7 6 6 1v5"/><circle cx="12" cy="21" r="4"/><circle cx="34" cy="21" r="4"/><path d="M16 21h14"/>',camion_pequeno:'<path d="M2 21V7h24v14"/><path d="M26 11h10l6 6v4h-4"/><circle cx="10" cy="22" r="4"/><circle cx="34" cy="22" r="4"/><path d="M14 22h16"/>',camion_grande:'<path d="M1 21V5h29v16"/><path d="M30 10h8l6 6v5h-3"/><circle cx="8" cy="23" r="3.5"/><circle cx="17" cy="23" r="3.5"/><circle cx="38" cy="23" r="3.5"/><path d="M21 22h13"/>'};
+const vsvg=t=>`<svg viewBox="0 0 46 30" aria-hidden="true">${VIC[t]}</svg>`;
+const IC={apertura:'<path d="M4 10h16v9H4z"/><path d="M8 10V7a4 4 0 0 1 8 0"/>',entrada:'<path d="M3 12h11"/><path d="M10 8l4 4-4 4"/><path d="M15 4h5v16h-5"/>',salida:'<path d="M10 12h11"/><path d="M17 8l4 4-4 4"/><path d="M9 4H4v16h5"/>',cierre:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',bitacora:'<path d="M12 8v4l3 3"/><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',panel:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
+const CAM='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="7" width="15" height="11" rx="2"/><path d="M17 11l5-3v9l-5-3"/></svg>';
+const PAPER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
+const waitTk=m=>`<div class="empty">${PAPER}${m}</div>`;
+const H=(t,s)=>`<h1>${t}</h1><p class="sub">${s}</p>`;
+function toast(m,k=''){const t=document.createElement('div');t.className='toast '+k;t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),4200)}
 
-async function estado(){est=await api('GET','/estado');$('#parqueo').textContent=`Caja ${est.parqueo.nombre}`;
- $('#apertura').hidden=!!est.turno;$('#operacion').hidden=!est.turno;
- $('#turnoTx').textContent=est.turno?`${est.turno.cajero} · turno desde ${hora(est.turno.abiertoEn)} · ${est.vehiculosDentro} vehículos dentro`:'Sin turno abierto';
- $('#chipSync').textContent=est.pendientesSincronizar?`${est.pendientesSincronizar} por sincronizar`:'Sincronizado';
- $('#chipCola').hidden=!est.colaContingencia;$('#chipCola').className='chip w';$('#chipCola').textContent=`${est.colaContingencia} DTE en contingencia`;
- if(!est.turno)setTimeout(()=>$('#cajero').focus())}
-setInterval(()=>{const d=new Date();$('#reloj').textContent=d.toLocaleTimeString('es-SV',{hour:'2-digit',minute:'2-digit'})},1000);
-setInterval(()=>estado().catch(()=>{}),15000);
+async function api(m,ruta,body){
+ const r=await fetch('/api'+ruta,{method:m,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({}));
+ if(r.status===401&&ruta!=='/login'){sesion=null;mostrarLogin();throw new Error('Sesión vencida')}
+ if(!r.ok)throw Object.assign(new Error(j.mensaje||'Error en la caja'),j);
+ return j}
 
-$('#fA').addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/turno/abrir',{cajero:$('#cajero').value,fondo:+$('#fondo').value});await estado();ir('entrada')}catch(x){msg('#msgA',x.message,'bad')}});
+/* Tiquete: el texto exacto que sale por la impresora, con el QR real dibujado en su lugar. */
+function ticketHtml(t){
+ const partes=esc(t.texto).split(/\n/);
+ const qrAt=t.qrSvg?partes.findIndex(l=>/\[QR\]/.test(l)):-1;
+ let html=partes.join('\n');
+ if(t.qrSvg){const q=`<span class="qr c">${t.qrSvg}</span>`;html=qrAt>=0?partes.map((l,i)=>i===qrAt?q:l).join('\n'):html+'\n'+q}
+ return `<div class="slot"></div><div class="ticket print">${html}</div>`}
 
-function ir(v){vista=v;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
- $('#vEntrada').hidden=v!=='entrada';$('#vSalida').hidden=v!=='salida';$('#vCierre').hidden=v!=='cierre';
- if(v==='entrada')$('#placa').focus();if(v==='salida'){listar();$('#buscar').focus()}if(v==='cierre')corte()}
-document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ir(b.dataset.v)});
-document.addEventListener('keydown',e=>{const m={F2:'entrada',F4:'salida',F8:'cierre'}[e.key];if(m&&est?.turno){e.preventDefault();ir(m)}});
+let sesion=null,demo=null,E=null,autorizado=false,selNum=null;
 
-// Entrada
-let tipo=null;
-$('#tipos').innerHTML=Object.entries(TIPOS).map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="false">${n}</button>`).join('');
-const setTipo=t=>{tipo=t;document.querySelectorAll('#tipos button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))};
-$('#tipos').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTipo(b.dataset.t)});
-$('#placa').addEventListener('input',async()=>{const p=$('#placa').value.trim();if(p.length<2){msg('#msgE','');return}
- const l=await api('POST','/placa/leer',{placa:p});
- if(l.accion==='ninguna'){setTipo(l.definicion.tipoSugerido);msg('#msgE',`${l.definicion.nombre}: tipo asignado por la placa.`,'ok')}
- else{setTipo(null);msg('#msgE',l.ambigua?'Lectura dudosa de la placa: confirme el tipo de vehículo.':l.accion==='elegir_tamano_camion'?'Placa de carga: elija camión pequeño o grande.':l.accion==='tarifa_por_definir'?`${l.definicion.nombre}: sin tarifa definida, asigne el tipo.`:`${l.definicion?.nombre??'Placa no identificada'}: asigne el tipo manualmente.`,l.accion==='elegir_tamano_camion'?'':'bad')}});
-$('#fE').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('POST','/boletos',{placa:$('#placa').value,tipo});tiquete(r.tiquete);msg('#msgE',`Boleto ${r.boleto.numero} ${r.impreso?'impreso':'generado (revise la impresora)'}.`,r.impreso?'ok':'');$('#placa').value='';setTipo(null);estado()}catch(x){msg('#msgE',x.message,'bad')}$('#placa').focus()});
+/* ---------- sesión ---------- */
+async function iniciar(){
+ const s=await fetch('/api/sesion').then(r=>r.json());
+ demo=s.demo;sesion=s.usuario;
+ if(!sesion)return mostrarLogin();
+ await entrar()}
+function mostrarLogin(){
+ $('#login').hidden=false;$('#topbar').hidden=true;$('#app').hidden=true;$('#demoBar').hidden=true;document.body.classList.add('locked');
+ $('#lgDemo').hidden=!demo;
+ if(demo){$('#lgClave').textContent=demo.clave||'la de la demo';$('#lgl').innerHTML=demo.usuarios.map(u=>`<button type="button" data-u="${esc(u.usuario)}">${esc(u.usuario)}<small>${esc(u.rol)}</small></button>`).join('')}
+ setTimeout(()=>$('#lgu').focus())}
+$('#lgl').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#lgu').value=b.dataset.u;$('#lgp').focus()}});
+$('#lgs').addEventListener('click',()=>{const p=$('#lgp');p.type=p.type==='password'?'text':'password';$('#lgs').textContent=p.type==='password'?'Mostrar':'Ocultar'});
+$('#lgf').addEventListener('submit',async e=>{e.preventDefault();$('#lge').textContent='';
+ try{sesion=await api('POST','/login',{usuario:$('#lgu').value.trim(),clave:$('#lgp').value});$('#lgp').value='';await entrar()}
+ catch(err){$('#lge').textContent=err.message}});
+$('#logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});sesion=null;location.hash='';mostrarLogin()});
 
-// Salida
-let sel=null,cot=null;
-async function listar(){const q=$('#buscar').value.trim();const L=await api('GET','/dentro?q='+encodeURIComponent(q));
- $('#lista').innerHTML=L.map(b=>`<tr data-n="${esc(b.numero)}" class="${b.numero===sel?'sel':''}"><td>${esc(b.numero)}</td><td>${esc(b.placa)}</td><td>${TIPOS[b.tipo]}</td><td class="n">${hora(b.entrada)}</td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--mut)">Sin coincidencias. Si perdió el boleto, busque por placa.</td></tr>';return L}
-$('#buscar').addEventListener('input',listar);
-$('#buscar').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;const v=$('#buscar').value.trim();
- try{if(v.split('.').length===3){const r=await api('POST','/qr',{qr:v});$('#buscar').value=r.numero}const L=await listar();if(L[0])elegir(L[0].numero)}catch(x){msg('#msgS',x.message,'bad')}});
-$('#lista').addEventListener('click',e=>{const tr=e.target.closest('tr[data-n]');if(tr)elegir(tr.dataset.n)});
-async function elegir(n){sel=n;$('#perdido').checked=false;await cotizar();listar()}
-async function cotizar(){cot=await api('GET',`/cotizar/${encodeURIComponent(sel)}${$('#perdido').checked?'?perdido=1':''}`);const tc=Math.round(cot.cobro.total*100);
- $('#lineas').innerHTML=cot.cobro.lineas.map(l=>`<tr><td>${l.cantidad} × ${esc(l.concepto)}</td><td class="n">${money(Math.round(l.total*100))}</td></tr>`).join('');
- $('#tot').textContent=money(tc);$('#recibido').value=(tc/100).toFixed(2);
- $('#rapidos').innerHTML=[['Exacto',tc],['$1',100],['$5',500],['$10',1000],['$20',2000]].map(([l,v])=>`<button type="button" data-v="${v}">${l}</button>`).join('');
- $('#cobro').hidden=false;cambio()}
-function cambio(){const c=Math.round((+$('#recibido').value||0)*100)-Math.round(cot.cobro.total*100);$('#cambio').textContent=c>=0?money(c):'Falta '+money(-c);$('#cobrar').disabled=c<0}
-$('#recibido').addEventListener('input',cambio);$('#perdido').addEventListener('change',cotizar);
-$('#rapidos').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#recibido').value=(b.dataset.v/100).toFixed(2);cambio()}});
-$('#cobrar').addEventListener('click',async()=>{$('#cobrar').disabled=true;try{const r=await api('POST',`/cobrar/${encodeURIComponent(sel)}`,{recibido:+$('#recibido').value,boletoPerdido:$('#perdido').checked});
- tiquete(r.tiquete);msg('#msgS',r.venta.dteEstado==='contingencia'?`Sin respuesta de Hacienda: DTE emitido en contingencia. Entregue cambio de ${money(r.cambioC)}.`:`DTE sellado. Entregue cambio de ${money(r.cambioC)}.`,r.venta.dteEstado==='contingencia'?'':'ok');
- sel=null;$('#cobro').hidden=true;$('#buscar').value='';listar();estado()}catch(x){msg('#msgS',x.message,'bad');$('#cobrar').disabled=false}$('#buscar').focus()});
+async function entrar(){
+ $('#login').hidden=true;$('#topbar').hidden=false;$('#app').hidden=false;$('#demoBar').hidden=!demo;document.body.classList.remove('locked');
+ $('#whoN').textContent=sesion.nombre;$('#whoI').textContent=sesion.nombre.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+ await refrescar();$('#whoR').textContent=sesion.rol+' · '+E.parqueo.nombre;
+ go()}
 
-// Cierre
-async function corte(){const c=await api('GET','/corte');
- $('#corteTb').innerHTML=c.porTipo.map(t=>`<tr><td>${TIPOS[t.tipo]}</td><td class="n">${t.cantidad}</td><td class="n">${money(t.totalC)}</td></tr>`).join('')+`<tr><td><b>Total ventas</b></td><td class="n"><b>${c.documentos}</b></td><td class="n"><b>${money(c.totalC)}</b></td></tr><tr><td>Fondo + ventas = efectivo esperado</td><td></td><td class="n"><b>${money(c.esperadoC)}</b></td></tr>`;
- $('#declarado').value=(c.esperadoC/100).toFixed(2);
- const q=c.contingenciaPendiente;$('#cola').hidden=!q;$('#pinW').hidden=!q;
- $('#cola').innerHTML=q?`${q} DTE en contingencia sin transmitir. <button class="btn" type="button" id="tx" style="margin-left:8px">Transmitir ahora</button> Si Hacienda sigue sin responder, el administrador autoriza el cierre con su PIN.`:'';
- $('#tx')?.addEventListener('click',async()=>{const r=await api('POST','/contingencia/transmitir');msg('#msgC',r.selladas?`${r.selladas} DTE transmitidos.`:'Hacienda aún no responde.',r.selladas?'ok':'bad');corte();estado()})}
-$('#fC').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('POST','/turno/cerrar',{declarado:+$('#declarado').value,pinAdmin:$('#pin').value||undefined});tiquete(r.tiquete);msg('#msgC','');await estado()}catch(x){msg('#msgC',x.message,'bad')}});
+async function refrescar(){E=await api('GET','/estado');pintarTop();nav()}
+function haciendaOk(){if(E.simulacionCaida)return false;return !E.hacienda||E.hacienda.enLinea}
+function pintarTop(){
+ $('#pkN').textContent=E.parqueo.nombre;
+ const ok=haciendaOk();$('#mh').classList.toggle('off',!ok);$('#mh span').textContent=ok?'Hacienda en línea':'Hacienda sin respuesta';
+ $('#mh').classList.toggle('ro',!demo);$('#mh').title=demo?'Demo: clic para simular una caída de Hacienda':'Estado de la última comunicación con Hacienda'}
+$('#mh').addEventListener('click',async()=>{if(!demo)return;
+ const r=await api('POST','/demo/hacienda',{caida:!E.simulacionCaida});
+ toast(r.caida?'Simulación: Hacienda no responde. Los cobros salen en contingencia.':'Simulación: Hacienda vuelve a responder',r.caida?'w':'');
+ if(!r.caida){try{const t=await api('POST','/contingencia/transmitir');if(t.selladas)toast(`${t.selladas} DTE en contingencia transmitidos y sellados`)}catch{}}
+ await refrescar();go()});
 
-// Cámaras con IA: llenan la placa automáticamente
-let ultima={entrada:0,salida:0};
-setInterval(async()=>{if(!est?.turno)return;for(const c of ['entrada','salida']){const ev=await api('GET','/camara/'+c).catch(()=>null);if(!ev||ev.momento===ultima[c])continue;ultima[c]=ev.momento;
- if(c==='entrada'&&vista==='entrada'&&!$('#placa').value){$('#placa').value=ev.placa;$('#placa').dispatchEvent(new Event('input'))}
- if(c==='salida'&&vista==='salida'){$('#buscar').value=ev.placa;const L=await listar();if(L.length===1)elegir(L[0].numero)}}},2000);
+/* ---------- navegación ---------- */
+const NAV=[['apertura','Apertura de caja','F1'],['entrada','Boleto de entrada','F2'],['salida','Salida y cobro','F4'],['cierre','Cierre de caja','F8']];
+function nav(){const cur=location.hash.slice(1)||'apertura';const bd={salida:E.vehiculosDentro,cierre:E.colaContingencia};
+ let h='<h4>Caja</h4>'+NAV.map(([id,n,k])=>`<a href="#${id}" class="${cur===id?'on':''}"${cur===id?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[id]}</svg>${n}${bd[id]?`<span class="bd${id!=='salida'?' w':''}">${bd[id]}</span>`:''}<kbd>${k}</kbd></a>`).join('');
+ if(sesion.rol==='Administrador')h+=`<h4>Administración</h4><a href="#bitacora" class="${cur==='bitacora'?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.bitacora}</svg>Bitácora</a><a class="ext" href="http://${location.hostname}:3001" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.panel}</svg>Panel de reportes ↗</a>`;
+ $('#nav').innerHTML=h}
+document.addEventListener('keydown',e=>{const map={F1:'apertura',F2:'entrada',F4:'salida',F8:'cierre'};if(sesion&&map[e.key]){e.preventDefault();location.hash=map[e.key]}});
+window.addEventListener('hashchange',()=>{if(sesion)refrescar().then(go)});
+function go(){const id=location.hash.slice(1);const v=V[id]?id:(E.turno?'entrada':'apertura');if(id!==v)history.replaceState(null,'','#'+v);nav();$('#main').innerHTML='';V[v]();$('#main').focus?.()}
 
-estado().then(()=>est?.turno&&ir('entrada'));
-}
+function cajaTop(cur){const t=E.turno,q=E.colaContingencia,ok=haciendaOk();
+ const stp=[['apertura','Apertura','F1'],['entrada','Entrada','F2'],['salida','Salida y cobro','F4'],['cierre','Cierre','F8']];
+ return `<div class="steps">${stp.map(([id,n,k],i)=>`<a href="#${id}" class="${id===cur?'on':''}${(i===0&&t)?' done':''}"><i>${i===0&&t?'✓':i+1}</i>${n} <kbd>${k}</kbd></a>`).join('')}</div>`+
+ (t?`<div class="shift"><div><span>Cajero</span><b>${esc(t.cajero)}</b></div><div><span>Turno desde</span><b>${fh(t.abiertoEn)}</b></div><div><span>Cobros del turno</span><b>${E.ventasTurno.documentos}</b></div><div><span>Vendido</span><b>${c2(E.ventasTurno.totalC)}</b></div><div><span>Efectivo en caja</span><b>${c2(E.ventasTurno.totalC+t.fondoC)}</b></div><div><span>Vehículos dentro</span><b>${E.vehiculosDentro}</b></div><div><span>Hacienda</span><b><i class="dot${ok?'':' off'}"></i>${ok?'En línea':'Sin respuesta'}</b>${q?`<span style="color:var(--bad)">${q} en cola</span>`:''}</div></div>`:'')}
+const needOpen=()=>E.turno?'':`<div class="alert">La caja de ${esc(E.parqueo.nombre)} no está abierta. <a href="#apertura">Abrir caja</a> para registrar operaciones.</div>`;
+function actualizarShift(cur){const sb=document.querySelector('.shift');const t=document.createElement('div');t.innerHTML=cajaTop(cur);const nuevo=t.querySelector('.shift');if(sb&&nuevo)sb.replaceWith(nuevo);else if(sb)sb.remove()}
+
+const V={};
+/* ---------- apertura ---------- */
+V.apertura=()=>{const t=E.turno,p=E.parqueo;
+ $('#main').innerHTML=H('Apertura de caja',`${esc(p.nombre)} · punto de venta ${esc(p.establecimiento)}${esc(p.puntoVenta)}`)+cajaTop('apertura')+(t?
+ `<div class="alert ok">Caja abierta por ${esc(t.cajero)} a las ${fh(t.abiertoEn)} con fondo de ${c2(t.fondoC)}.</div><a class="btn dk" href="#entrada" style="display:inline-flex;align-items:center;text-decoration:none">Ir a boleto de entrada</a>`:
+ `<div class="card" style="max-width:520px"><div class="row"><label class="fld">Cajero<input value="${esc(sesion.nombre)}" readonly></label><label class="fld">Fondo de caja (US$)<input id="fondo" type="number" min="0" step="0.01" value="25.00"></label></div><button class="btn pri" id="abrir">Abrir caja</button></div>`);
+ $('#abrir')?.addEventListener('click',async()=>{try{await api('POST','/turno/abrir',{fondo:Math.round((+$('#fondo').value||0)*100)/100});toast(`Caja abierta en ${p.nombre}`);await refrescar();location.hash='entrada'}catch(e){toast(e.message,'w')}})};
+
+/* ---------- entrada ---------- */
+V.entrada=async()=>{const tf=E.tarifas;
+ $('#main').innerHTML=H('Boleto de entrada',`${esc(E.parqueo.nombre)} · funciona sin internet`)+cajaTop('entrada')+needOpen()+`<div class="grid2"><div class="card">
+ <div class="lbl" style="margin-top:0">Placa</div><div class="row" style="align-items:center;gap:16px"><label class="plate"><small>EL SALVADOR</small><input id="pl" maxlength="9" autocomplete="off" placeholder="P123456" aria-label="Placa"><em>CENTRO AMÉRICA</em></label><button class="btn" id="cam">${CAM}${demo?'Simular lectura de cámara':'Leer cámara de entrada'}</button></div>
+ <div id="msg"></div><div class="lbl">Tipo de vehículo · tarifa por hora o fracción</div><div class="vt" id="tys">${TY.map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="false">${vsvg(k)}<b>${n}</b><small>${money(tf.porTipo[k].diurna)} diurna · ${money(tf.porTipo[k].nocturna)} nocturna</small></button>`).join('')}</div>
+ <div style="margin-top:18px"><button class="btn pri lg" id="emit" ${E.turno?'':'disabled'}>Generar e imprimir boleto <kbd>Enter</kbd></button></div>
+ <div class="lbl">Últimas entradas · ${E.vehiculosDentro} vehículos dentro</div><div class="inside" id="ins"></div>
+ </div><div id="tk">${waitTk('El boleto se imprime aquí')}</div></div>`;
+ setTimeout(()=>$('#pl')?.focus());
+ const ultimas=async()=>{const L=await api('GET','/dentro');$('#ins').innerHTML=L.sort((a,b)=>b.entrada.localeCompare(a.entrada)).slice(0,8).map(v=>`<span>${fh(v.entrada)} · ${esc(v.placa)}</span>`).join('')};ultimas();
+ let ty=null,seq=0;const setT=t=>{ty=t;document.querySelectorAll('#tys button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))};
+ const read=async()=>{const v=$('#pl').value.trim().toUpperCase();if(!v){$('#msg').innerHTML='';setT(null);return}const n=++seq;
+  const r=await api('POST','/placa/leer',{placa:v});if(n!==seq)return;
+  if(r.accion==='ninguna'&&r.definicion?.tipoSugerido){setT(r.definicion.tipoSugerido);$('#msg').innerHTML=`<div class="alert ok">Placa ${esc(r.texto)}: ${esc(r.definicion.nombre)} · tipo asignado por prefijo (${TN[r.definicion.tipoSugerido]}).</div>`}
+  else if(r.accion==='elegir_tamano_camion'){setT(null);$('#msg').innerHTML=`<div class="alert">Placa de carga (${esc(r.definicion.nombre)}): seleccione camión pequeño o grande.</div>`}
+  else if(r.accion==='tarifa_por_definir'){setT(r.definicion?.tipoSugerido??null);$('#msg').innerHTML=`<div class="alert">Placa ${esc(r.definicion?.nombre||'')}: tarifa pendiente de definir por RPS. Confirme el tipo de vehículo.</div>`}
+  else{setT(null);$('#msg').innerHTML=`<div class="alert bad">Placa no identificada (diplomática, oficial o lectura dudosa). Asigne el tipo manualmente.</div>`}};
+ $('#pl').addEventListener('input',read);
+ $('#cam').addEventListener('click',async()=>{const e=await api('GET','/camara/entrada');let p=e?.placa;
+  if(!p&&demo){const r=x=>Math.floor(Math.random()*x);const o=['P'+(100000+r(899999)),'M'+(100000+r(899999)),'C'+(10000+r(89999)),'N'+(1000+r(8999)),'P'+(100000+r(899999))];p=o[r(o.length)]}
+  if(!p){toast('La cámara de entrada no tiene una lectura reciente','w');return}$('#pl').value=p;read()});
+ $('#pl').addEventListener('keydown',e=>{if(e.key==='Enter')$('#emit').click()});
+ $('#tys').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setT(b.dataset.t)});
+ $('#emit').addEventListener('click',async()=>{const pl=$('#pl').value.trim().toUpperCase();
+  if(!pl){$('#msg').innerHTML='<div class="alert bad">Ingrese o lea la placa.</div>';return}
+  if(!ty){$('#msg').innerHTML='<div class="alert bad">Seleccione el tipo de vehículo.</div>';return}
+  try{const b=await api('POST','/boletos',{placa:pl,tipo:ty});
+   $('#tk').innerHTML=ticketHtml(b.tiquete)+`<p class="tkcap">${b.impreso?'Impreso en':'No se pudo imprimir en'} la impresora térmica · QR firmado del boleto</p><div style="text-align:center;margin-top:10px"><button class="btn dk" id="toCob" type="button">Cobrar este boleto en Salida</button></div>`;
+   $('#toCob').addEventListener('click',()=>{selNum=b.boleto.numero;location.hash='salida'});
+   $('#pl').value='';setT(null);$('#msg').innerHTML='';toast(`Boleto ${b.boleto.numero} impreso · placa ${b.boleto.placa}`,b.impreso?'':'w');
+   await refrescar();actualizarShift('entrada');ultimas();$('#pl').focus()}
+  catch(e){$('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`}})};
+
+/* ---------- salida y cobro ---------- */
+V.salida=async()=>{const ok=haciendaOk();
+ $('#main').innerHTML=H('Salida y cobro',`${esc(E.parqueo.nombre)} · ${ok?'Hacienda en línea: DTE en tiempo real':'Hacienda sin respuesta: se emite DTE en contingencia'}`)+cajaTop('salida')+needOpen()+`<div class="grid2"><div class="card">
+ <div class="row"><label class="fld" style="flex:1;min-width:200px">Escanear QR o número de boleto<input id="q" autocomplete="off" placeholder="2026-…"></label><label class="fld" style="flex:1;min-width:160px">Buscar por placa<input id="bp" autocomplete="off" placeholder="P…"></label><button class="btn" id="camS">${CAM}${demo?'Simular cámara de salida':'Leer cámara de salida'}</button></div><p class="hint" style="margin:-4px 0 10px"><kbd>/</kbd> enfoca el escáner · <kbd>Enter</kbd> abre el primer resultado</p>
+ <div class="scroll"><table class="sl"><thead><tr><th>Boleto</th><th>Placa</th><th>Tipo</th><th class="n">Entrada</th><th class="n">Tiempo</th></tr></thead><tbody id="lst"></tbody></table></div><div id="cob"></div></div><div id="tk">${waitTk('Seleccione un vehículo para calcular el cobro')}</div></div>`;
+ setTimeout(()=>$('#q')?.focus());
+ const kd=e=>{if(e.key==='/'&&document.activeElement.tagName!=='INPUT'&&$('#q')){e.preventDefault();$('#q').focus()}};document.removeEventListener('keydown',window.__kd);window.__kd=kd;document.addEventListener('keydown',kd);
+ let dentro=await api('GET','/dentro');
+ const tiempo=e=>{const m=Math.max(0,Math.floor((Date.now()-Date.parse(e))/6e4));return `${Math.floor(m/60)} h ${pad(m%60)} min`};
+ const list=()=>{const q=$('#q').value.trim().toUpperCase(),b=$('#bp').value.trim().toUpperCase();
+  const L=dentro.slice().sort((x,y)=>y.entrada.localeCompare(x.entrada)).filter(v=>(!q||q.split('.').length>2||v.numero.toUpperCase().includes(q))&&(!b||v.placa.includes(b)));
+  $('#lst').innerHTML=L.length?L.slice(0,10).map(v=>`<tr class="click${v.numero===selNum?' sel':''}" data-n="${esc(v.numero)}" tabindex="0"><td>${esc(v.numero)}</td><td>${esc(v.placa)}</td><td>${TN[v.tipo]}</td><td class="n">${fh(v.entrada)}</td><td class="n">${tiempo(v.entrada)}</td></tr>`).join(''):`<tr><td colspan="5" class="empty">Sin coincidencias. Si el cliente perdió el boleto, busque por placa.</td></tr>`};
+ list();
+ const first=async e=>{if(e.key!=='Enter')return;const q=$('#q').value.trim();
+  if(e.target.id==='q'&&q.split('.').length>2){try{const r=await api('POST','/qr',{qr:q});$('#q').value=r.numero;list();sel(r.numero)}catch(err){toast(err.message,'w')}return}
+  const tr=$('#lst tr[data-n]');if(tr)sel(tr.dataset.n)};
+ $('#q').addEventListener('keydown',first);$('#bp').addEventListener('keydown',first);$('#q').addEventListener('input',list);$('#bp').addEventListener('input',list);
+ $('#camS').addEventListener('click',async()=>{const e=await api('GET','/camara/salida');let v=e?dentro.find(x=>x.placa===e.placa):null;
+  if(!v&&demo)v=dentro[Math.floor(Math.random()*dentro.length)];
+  if(!v){toast(e?`Cámara: placa ${e.placa} sin boleto dentro`:'La cámara de salida no tiene una lectura reciente','w');return}
+  $('#bp').value=v.placa;list();sel(v.numero,true)});
+ $('#lst').addEventListener('click',e=>{const tr=e.target.closest('tr[data-n]');if(tr)sel(tr.dataset.n)});
+ $('#lst').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-n]');if(tr&&e.key==='Enter')sel(tr.dataset.n)});
+ if(selNum&&dentro.some(v=>v.numero===selNum))sel(selNum);
+ async function sel(num,cam){const v=dentro.find(x=>x.numero===num);if(!v)return;selNum=num;
+  document.querySelectorAll('#lst tr').forEach(t=>t.classList.toggle('sel',t.dataset.n===num));
+  let lost=false,sal=null,rec=null;
+  const draw=async()=>{let c;try{c=await api('GET',`/cotizar/${encodeURIComponent(v.numero)}?perdido=${lost?1:0}${sal?'&salida='+encodeURIComponent(new Date(sal).toISOString()):''}`)}catch(e){$('#cob').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;return}
+   const tf=c.cobro,ok=haciendaOk();
+   $('#cob').innerHTML=`<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">${cam?`<div class="alert ok">Cámara de salida: placa ${esc(v.placa)} encontrada con boleto ${esc(v.numero)}. Escanee el QR para confirmar.</div>`:''}
+   <div class="veh">${vsvg(v.tipo)}<span class="mini">${esc(v.placa)}</span><div><b>${TN[v.tipo]}</b><br>Boleto ${esc(v.numero)} · entrada ${fh(v.entrada)} · ${tf.horasCobradas} h cobradas</div></div>
+   <div class="row">${demo?`<label class="fld">Hora de salida (demo)<input id="hs" type="datetime-local" value="${localInput(c.salida)}"></label>`:`<label class="fld">Hora de salida<input value="${fdt(c.salida)}" readonly></label>`}<label style="display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px;cursor:pointer"><input type="checkbox" id="lost" ${lost?'checked':''} style="width:20px;height:20px">Recargo por pérdida de boleto</label></div>
+   <table class="brk">${tf.lineas.map(l=>`<tr><td>${esc(l.concepto)}${l.cantidad>1?` × ${l.cantidad}`:''}</td><td class="n">${money(l.total)}</td></tr>`).join('')}</table>
+   <div class="due"><div class="big"><span>Total a cobrar</span><b>${money(tf.total)}</b></div><div><span>Cambio</span><b id="cam2">$0.00</b></div></div>
+   <div class="cashq"><label class="fld">Efectivo recibido<input id="rec" type="number" step="0.01" min="0" value="${(rec??tf.total).toFixed(2)}"></label>${[['Exacto',tf.total],['$1',1],['$5',5],['$10',10],['$20',20]].map(([l,x])=>`<button type="button" data-v="${x}">${l}</button>`).join('')}</div>
+   <button class="btn pri lg" id="cob1" ${E.turno?'':'disabled'}>Cobrar ${money(tf.total)} y emitir ${ok?'DTE':'DTE en contingencia'}</button>`;
+   const chg=()=>{rec=+$('#rec').value||0;const d=Math.round((rec-tf.total)*100)/100;$('#cam2').textContent=d>=0?money(d):'Falta '+money(-d);$('#cob1').disabled=!E.turno||d<0};chg();
+   $('#rec').addEventListener('input',chg);
+   document.querySelector('.cashq').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#rec').value=(+b.dataset.v).toFixed(2);chg()}});
+   $('#lost').addEventListener('change',e=>{lost=e.target.checked;draw()});
+   $('#hs')?.addEventListener('change',e=>{const t=Date.parse(e.target.value);if(t>Date.parse(v.entrada)){sal=t;draw()}});
+   $('#cob1').addEventListener('click',()=>cobrar(v,c,lost,sal,rec))};
+  await draw()}
+ async function cobrar(v,c,lost,sal,rec){$('#cob1').disabled=true;
+  try{const r=await api('POST',`/cobrar/${encodeURIComponent(v.numero)}`,{recibido:rec,boletoPerdido:lost,salida:sal?new Date(sal).toISOString():undefined});
+   const cont=r.venta.dteEstado==='contingencia';
+   $('#tk').innerHTML=ticketHtml(r.tiquete)+`<p class="tkcap">${r.impreso?'Impreso':'No se pudo imprimir'} · representación gráfica propia de RPS · precios con IVA incluido</p>`;
+   await refrescar();selNum=null;dentro=await api('GET','/dentro');list();actualizarShift('salida');
+   toast(cont?`DTE en contingencia · ${c2(r.venta.totalC)} · ${E.colaContingencia} en cola`:`Cobrado ${c2(r.venta.totalC)} · DTE sellado`,cont?'w':'');
+   $('#cob').innerHTML=`<div class="alert ${cont?'':'ok'}">${cont?`Sin respuesta de Hacienda: DTE emitido en contingencia y en cola (${E.colaContingencia} pendientes). Debe transmitirse antes del cierre.`:'DTE emitido y sellado por Hacienda.'} Cambio entregado: <b>${c2(r.cambioC)}</b>. Este cobro ya suma en <a href="#cierre">Cierre de caja</a>.</div>`}
+  catch(e){toast(e.message,'w');$('#cob1').disabled=false}}};
+
+/* ---------- cierre ---------- */
+V.cierre=async()=>{const t=E.turno;
+ if(!t){$('#main').innerHTML=H('Cierre de caja',esc(E.parqueo.nombre))+cajaTop('cierre')+needOpen();return}
+ const k=await api('GET','/corte'),q=k.contingenciaPendiente,ok=haciendaOk(),adm=sesion.rol==='Administrador';
+ $('#main').innerHTML=H('Cierre de caja',`${esc(E.parqueo.nombre)} · turno de ${esc(t.cajero)} desde las ${fh(t.abiertoEn)}`)+cajaTop('cierre')+`<div class="grid2"><div class="card">
+ ${q?`<div class="alert ${ok?'':'bad'}">${q} DTE en cola de contingencia. ${ok?'Hacienda responde: transmita la cola para poder cerrar.':'Hacienda no responde: el cierre requiere autorización del administrador y la cola pasa al siguiente turno.'}</div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${E.simulacionCaida?'':'<button class="btn dk" id="tx">Transmitir cola a Hacienda</button>'}${!autorizado?(adm?'<button class="btn" id="auth">Autorizar cierre (administrador)</button>':''):''}</div>
+ ${!autorizado&&!adm?`<div class="pin"><label class="fld">PIN del administrador para autorizar el cierre<input id="pin" type="password" inputmode="numeric" autocomplete="off" style="width:200px"></label><button class="btn" id="authPin">Autorizar</button></div>`:''}
+ ${autorizado?'<div class="alert ok">Cierre autorizado: la cola pasa al siguiente turno.</div>':''}`:''}
+ <div class="scroll"><table><thead><tr><th>Tipo de vehículo</th><th class="n">Cantidad</th><th class="n">Total</th></tr></thead><tbody>${TY.map(([kk,n])=>{const b=k.porTipo.find(x=>x.tipo===kk)||{cantidad:0,totalC:0};return `<tr><td>${n}</td><td class="n">${b.cantidad}</td><td class="n">${c2(b.totalC)}</td></tr>`}).join('')}<tr><td>Boletos perdidos (incluidos)</td><td class="n">${k.boletosPerdidos}</td><td class="n"></td></tr><tr><td><b>Total ventas</b></td><td class="n"><b>${k.documentos}</b></td><td class="n"><b>${c2(k.totalC)}</b></td></tr></tbody></table></div>
+ <div class="row" style="margin-top:14px"><label class="fld">Fondo de caja<input value="${c2(k.fondoC)}" readonly></label><label class="fld">Efectivo esperado<input value="${c2(k.esperadoC)}" readonly></label><label class="fld">Efectivo declarado<input id="dec" type="number" step="0.01" value="${(k.esperadoC/100).toFixed(2)}"></label><span id="dif" style="font-size:14px;padding-bottom:10px"></span></div>
+ <button class="btn pri" id="cerrar" ${q&&!autorizado?'disabled':''}>Cerrar caja e imprimir corte</button></div><div id="tk">${waitTk(k.documentos?'El corte se imprime al cerrar':'Aún no hay cobros en este turno. Registre salidas en “Salida y cobro”.')}</div></div>`;
+ const dif=()=>{const d=Math.round((+$('#dec').value||0)*100)-k.esperadoC;$('#dif').innerHTML=`Diferencia: <b style="color:${d===0?'var(--ok)':'var(--bad)'}">${c2(d)}</b>`};dif();$('#dec').addEventListener('input',dif);
+ let pinOk='';
+ $('#tx')?.addEventListener('click',async()=>{try{const r=await api('POST','/contingencia/transmitir');toast(r.selladas?`${r.selladas} DTE transmitidos y sellados`:'Hacienda no respondió; la cola sigue pendiente',r.selladas?'':'w');await refrescar();go()}catch(e){toast(e.message,'w')}});
+ $('#auth')?.addEventListener('click',()=>{autorizado=true;go()});
+ $('#authPin')?.addEventListener('click',()=>{pinOk=$('#pin').value;if(!pinOk){toast('Ingrese el PIN','w');return}autorizado=true;window.__pin=pinOk;go()});
+ $('#cerrar').addEventListener('click',async()=>{$('#cerrar').disabled=true;
+  try{const r=await api('POST','/turno/cerrar',{declarado:+$('#dec').value||0,autorizar:autorizado&&adm,pinAdmin:autorizado&&!adm?window.__pin:undefined});
+   autorizado=false;window.__pin='';
+   $('#tk').innerHTML=ticketHtml(r.tiquete)+`<p class="tkcap">Corte de caja ${r.impreso?'impreso':'no impreso'} · base respaldada</p>`;
+   toast('Caja cerrada · corte impreso');await refrescar();actualizarShift('cierre');
+   document.querySelector('.grid2 .card').innerHTML=`<div class="alert ok">Turno cerrado. Diferencia: <b>${c2(r.corte.diferenciaC??0)}</b>.</div><a class="btn dk" href="#apertura" style="display:inline-flex;text-decoration:none">Abrir un nuevo turno</a>`}
+  catch(e){toast(e.message,'w');if(e.codigo==='PIN_INVALIDO'){autorizado=false;window.__pin='';go()}else $('#cerrar').disabled=false}})};
+
+/* ---------- bitácora (administrador) ---------- */
+V.bitacora=async()=>{if(sesion.rol!=='Administrador'){location.hash='entrada';return}
+ const L=await api('GET','/bitacora');
+ $('#main').innerHTML=H('Bitácora','Últimos 100 eventos de esta caja')+`<div class="card scroll"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th></tr></thead><tbody>${L.map(x=>`<tr><td>${fdt(x.momento)}</td><td>${esc(x.usuario)}</td><td>${esc(x.accion)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Sin eventos</td></tr>'}</tbody></table></div>`};
+
+/* ---------- reloj y tema ---------- */
+const tick=()=>{const d=new Date();$('#clock').textContent=`${DOW[d.getDay()]} ${fd(d)} ${fh(d)}`};tick();setInterval(tick,1000);
+setInterval(()=>{if(sesion&&document.visibilityState==='visible')refrescar().catch(()=>{})},30000);
+{const R=document.documentElement,MOON='M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',SUN='M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z';
+ const apply=m=>{R.dataset.mode=m;$('#thIc').setAttribute('d',m==='dark'?SUN:MOON);$('#thTx').textContent=m==='dark'?'Claro':'Oscuro';$('#theme').setAttribute('aria-label',m==='dark'?'Cambiar a modo claro':'Cambiar a modo oscuro')};
+ let m='light';try{m=localStorage.getItem('rps-mode')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}apply(m);
+ $('#theme').addEventListener('click',()=>{const n=R.dataset.mode==='dark'?'light':'dark';try{localStorage.setItem('rps-mode',n)}catch{}apply(n)})}
+iniciar();
 </script>
 </body></html>

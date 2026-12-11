@@ -46,6 +46,7 @@ cd apps/central && node scripts/dev-memoria.js
 # 2. Caja de La Octava (puerto 8080), en otra terminal
 cd apps/caja && PARQUEO=octava CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=octava-1 \
   CAJA_CLAVE=local-octava SECRETO_QR=demo PIN_ADMIN=4321 TOKEN_CAMARA=demo \
+  CAJA_USUARIOS="alopez|Ana López|Cajero|$(node scripts/hash-clave.mjs 1234)" MODO_DEMO=true CLAVE_DEMO=1234 \
   IMPRESORA=archivo:./impresiones.txt npm start
 
 # 3. Panel (puerto 3001), en otra terminal
@@ -57,13 +58,18 @@ PANEL_USUARIOS="admin:$(npm run -s hash-clave -- 'Clave-Demo-2026')" \
 
 Abrir http://127.0.0.1:8080 para la caja y http://127.0.0.1:3001 para el panel (usuario `admin`, clave `Clave-Demo-2026`).
 
+Con el lanzador, la caja tiene los usuarios `alopez`, `cmendez` y `jrivas` (cajeros) y `admin` (administrador), todos con contraseña `1234`. El PIN de administrador para autorizar cierres es `4321`.
+
 ## Caja local (`apps/caja`)
 
+- Pantalla igual a la demo aprobada: inicio de sesión por usuario, apertura, entrada (F2), salida y cobro (F4), cierre (F8), modo claro y oscuro.
+- Cada cajero entra con su usuario y contraseña (`CAJA_USUARIOS`, claves con scrypt; generar con `node scripts/hash-clave.mjs "<clave>"`). La sesión dura 12 horas; el turno queda a nombre del usuario.
+- `MODO_DEMO=true` permite simular la caída de Hacienda desde la barra superior y elegir la hora de salida. No se usa en producción.
 - Base SQLite en la PC de caja: turnos, boletos, ventas y bitácora. Cada cobro se guarda primero en local.
 - Boleto con número correlativo que se reinicia cada año y QR firmado con HMAC; un QR alterado o de otra caja se rechaza.
 - El tipo de vehículo se asigna por la placa; camiones, placas oficiales, diplomáticas y lecturas dudosas piden confirmación.
 - Al cobrar pide el DTE a la central. Sin conexión emite el DTE en contingencia, imprime el tiquete con la leyenda y lo deja en cola.
-- El cierre de caja no procede con DTE en cola salvo PIN del administrador.
+- El cierre de caja no procede con DTE en cola salvo autorización: PIN del administrador, o sesión de un usuario Administrador.
 - Cada 60 segundos transmite la contingencia y sincroniza ventas; cada 30 minutos descarga tarifas.
 - Respaldo de la base en cada cierre y a las 02:00, con 90 días de retención.
 - Tiquetes en ESC/POS para la Epson TM-T20 (QR, corte y apertura de gaveta).

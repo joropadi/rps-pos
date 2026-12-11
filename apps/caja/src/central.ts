@@ -100,3 +100,36 @@ export class ClienteCentralHttp implements ClienteCentral {
     return this.llamar<unknown>('GET', '/catalogos');
   }
 }
+
+/** Envoltura para demos: permite simular que Hacienda o la central no responden. */
+export class CentralSimulable implements ClienteCentral {
+  caida = false;
+
+  constructor(private readonly real: ClienteCentral) {}
+
+  private revisar() {
+    if (this.caida) throw new SinConexion('Simulación: Hacienda sin respuesta');
+  }
+
+  async emitirDte(v: VentaParaCentral) {
+    this.revisar();
+    return this.real.emitirDte(v);
+  }
+
+  async transmitirContingencia(vs: VentaParaCentral[]) {
+    this.revisar();
+    return this.real.transmitirContingencia(vs);
+  }
+
+  sincronizar(vs: VentaParaCentral[]) {
+    return this.real.sincronizar(vs);
+  }
+
+  sincronizarTurnos(ts: TurnoParaCentral[]) {
+    return this.real.sincronizarTurnos(ts);
+  }
+
+  catalogos() {
+    return this.real.catalogos();
+  }
+}

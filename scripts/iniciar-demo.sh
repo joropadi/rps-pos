@@ -4,7 +4,7 @@
 #
 #   ./scripts/iniciar-demo.sh
 #
-# Caja:  http://127.0.0.1:8080  (PIN de administrador 4321)
+# Caja:  http://127.0.0.1:8080  (alopez, cmendez, jrivas o admin con contraseña 1234; PIN de administrador 4321)
 # Panel: http://127.0.0.1:3001  (usuario admin, clave Clave-Demo-2026)
 set -euo pipefail
 
@@ -52,6 +52,13 @@ if [ ! -f .demo/usuarios ]; then
   echo "admin:$(node apps/panel/scripts/hash-clave.mjs 'Clave-Demo-2026')" > .demo/usuarios
   node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))' > .demo/secreto
 fi
+if [ ! -f .demo/caja-usuarios ]; then
+  CAJA_US=""
+  for u in "alopez|Ana López|Cajero" "cmendez|Carlos Méndez|Cajero" "jrivas|José Rivas|Cajero" "admin|Administrador RPS|Administrador"; do
+    CAJA_US="$CAJA_US${CAJA_US:+;}$u|$(node apps/caja/scripts/hash-clave.mjs '1234')"
+  done
+  printf '%s' "$CAJA_US" > .demo/caja-usuarios
+fi
 
 PIDS=()
 detener() {
@@ -76,7 +83,8 @@ PIDS+=($!)
 for _ in $(seq 1 180); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null 2>&1 && break; sleep 1; done
 
 (cd apps/caja && PARQUEO=octava CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=octava-1 CAJA_CLAVE=local-octava \
-  SECRETO_QR=demo-secreto PIN_ADMIN=4321 TOKEN_CAMARA=demo DB_RUTA="$RAIZ/.demo/caja.sqlite" \
+  SECRETO_QR=demo-secreto PIN_ADMIN=4321 TOKEN_CAMARA=demo CAJA_USUARIOS="$(cat "$RAIZ/.demo/caja-usuarios")" \
+  MODO_DEMO=true CLAVE_DEMO=1234 DB_RUTA="$RAIZ/.demo/caja.sqlite" \
   IMPRESORA="archivo:$RAIZ/.demo/impresiones.txt" RESPALDOS_DIR="$RAIZ/.demo/respaldos" SYNC_SEGUNDOS=15 PUERTO=8080 \
   node --disable-warning=ExperimentalWarning dist/main.js) > "$LOGS/caja.log" 2>&1 &
 PIDS+=($!)
@@ -89,7 +97,7 @@ PIDS+=($!)
 sleep 3
 echo
 echo "Listo:"
-echo "  Caja:  http://127.0.0.1:8080   (PIN de administrador: 4321)"
+echo "  Caja:  http://127.0.0.1:8080   (usuarios alopez, cmendez, jrivas o admin; contraseña 1234; PIN de administrador 4321)"
 echo "  Panel: http://127.0.0.1:3001   (usuario: admin  clave: Clave-Demo-2026)"
 echo "  Tiquetes impresos: .demo/impresiones.txt   Registros: .demo/logs/"
 echo
