@@ -122,6 +122,8 @@ export class UsuariosRepository {
 
 export interface VersionGuardada extends VersionTarifas {
   id: number;
+  /** Parqueo al que aplica; null aplica a todos. */
+  parqueoId: string | null;
   creadoPor: string;
   creadoEn: string;
 }
@@ -130,22 +132,35 @@ export interface VersionGuardada extends VersionTarifas {
 export class TarifasRepository {
   constructor(@Inject(POOL) private readonly pool: Pool) {}
 
-  /** Todas las versiones, de la más reciente a la más antigua. Si no hay, la tabla de la cotización. */
-  async versiones(): Promise<VersionGuardada[]> {
-    const r = await this.pool.query('SELECT * FROM tarifas ORDER BY vigente_desde DESC, id DESC');
+  /**
+   * Versiones que aplican a un parqueo (las suyas y las generales), de la más reciente a la más antigua.
+   * Sin parqueo, todas. Si no hay ninguna, la tabla de la cotización.
+   */
+  async versiones(parqueoId?: string): Promise<VersionGuardada[]> {
+    const r = parqueoId
+      ? await this.pool.query('SELECT * FROM tarifas WHERE parqueo_id = $1 OR parqueo_id IS NULL ORDER BY vigente_desde DESC, id DESC', [parqueoId])
+      : await this.pool.query('SELECT * FROM tarifas ORDER BY vigente_desde DESC, id DESC');
     if (!r.rows.length) {
-      return [{ id: 0, desde: '2026-01-01T06:00:00.000Z', tabla: TARIFAS_RPS_2026, creadoPor: 'Sistema', creadoEn: '2026-01-01T06:00:00.000Z' }];
+      return [{ id: 0, parqueoId: null, desde: '2026-01-01T06:00:00.000Z', tabla: TARIFAS_RPS_2026, creadoPor: 'Sistema', creadoEn: '2026-01-01T06:00:00.000Z' }];
     }
-    return r.rows.map((x) => ({ id: Number(x.id), desde: iso(x.vigente_desde), tabla: JSON.parse(String(x.tabla)) as TablaTarifas, creadoPor: String(x.creado_por), creadoEn: iso(x.creado_en) }));
+    return r.rows.map((x) => ({
+      id: Number(x.id),
+      parqueoId: (x.parqueo_id as string | null) ?? null,
+      desde: iso(x.vigente_desde),
+      tabla: JSON.parse(String(x.tabla)) as TablaTarifas,
+      creadoPor: String(x.creado_por),
+      creadoEn: iso(x.creado_en),
+    }));
   }
 
-  async guardar(tabla: TablaTarifas, desde: string, por: string): Promise<VersionGuardada> {
-    // La primera vez se guarda también la tabla base, para que los boletos anteriores se sigan cobrando con ella.
+  /** Guarda una versión para un parqueo, o para todos con parqueoId null. */
+  async guardar(tabla: TablaTarifas, desde: string, por: string, parqueoId: string | null): Promise<VersionGuardada> {
+    // La primera vez se guarda también la tabla base (general), para que los boletos anteriores se sigan cobrando con ella.
     if (!(await this.pool.query('SELECT 1 FROM tarifas LIMIT 1')).rows.length) {
       const base = (await this.versiones())[0]!;
-      await this.pool.query('INSERT INTO tarifas (vigente_desde, tabla, creado_por) VALUES ($1, $2, $3)', [base.desde, JSON.stringify(base.tabla), base.creadoPor]);
+      await this.pool.query('INSERT INTO tarifas (vigente_desde, tabla, creado_por, parqueo_id) VALUES ($1, $2, $3, NULL)', [base.desde, JSON.stringify(base.tabla), base.creadoPor]);
     }
-    const r = await this.pool.query('INSERT INTO tarifas (vigente_desde, tabla, creado_por) VALUES ($1, $2, $3) RETURNING id', [desde, JSON.stringify(tabla), por]);
+    const r = await this.pool.query('INSERT INTO tarifas (vigente_desde, tabla, creado_por, parqueo_id) VALUES ($1, $2, $3, $4) RETURNING id', [desde, JSON.stringify(tabla), por, parqueoId]);
     return (await this.versiones()).find((v) => v.id === Number(r.rows[0].id))!;
   }
 }

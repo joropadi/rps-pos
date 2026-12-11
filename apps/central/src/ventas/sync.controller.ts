@@ -34,7 +34,7 @@ export class SyncController {
     const parqueo = PARQUEOS[caja.parqueoId]!;
     const apertura = Number(parqueo.horario.abre.slice(0, 2));
     const observadas: RespuestaSync['observadas'] = [];
-    const versiones = await this.tarifas.versiones();
+    const versiones = await this.tarifas.versiones(caja.parqueoId);
 
     const registros: VentaRegistro[] = lote.ventas.map((v) => {
       // Cada boleto se verifica con la tabla vigente a su hora de entrada.
@@ -66,6 +66,7 @@ export class SyncController {
         totalCalculado: calculado,
         observada,
         formaPago: v.formaPago,
+        tarjeta: v.tarjeta ?? null,
         cajero: v.cajero,
         dteNumeroControl: v.dte?.numeroControl ?? null,
         dteCodigoGeneracion: v.dte?.codigoGeneracion ?? null,

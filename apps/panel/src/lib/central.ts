@@ -26,6 +26,7 @@ export interface Resumen {
     porDia: { fecha: string; documentos: number; total: number }[];
     porTipo: { tipo: string; nombre: string; documentos: number; total: number; porcentaje: number }[];
     porCajero: { cajero: string; documentos: number; total: number }[];
+    porFormaPago: { forma: string; nombre: string; documentos: number; total: number; porcentaje: number }[];
   }[];
 }
 
@@ -58,6 +59,8 @@ export interface Cierres {
     fondo: number;
     documentos: number;
     totalVentas: number;
+    totalEfectivo: number;
+    totalTarjeta: number;
     declarado: number;
     diferencia: number;
     contingenciaTraspasada: number;

@@ -14,7 +14,8 @@ Estas definiciones cambian el cobro o el diseño. El código tiene un valor por 
 | Placas de vendedor (V) | Asignación manual: moto o liviano | `CLASES_PLACA` |
 | Abonados y convenios | Se facturan en oficina (cliente marcado como abonado, CCF o factura mensual); falta definir el acceso del abonado en caja | Panel › Clientes |
 | Capacidad de cada parqueo | La Octava 150 y Cruz Roja 60 (propuesta); al llenarse la caja pide autorización del administrador | Panel › Parqueos |
-| Cambios de tarifa | Aplican a los boletos emitidos desde el momento elegido; no se permiten hacia atrás | Panel › Tarifas |
+| Cambios de tarifa | Por parqueo o para todos; aplican a los boletos emitidos desde el momento elegido; no se permiten hacia atrás | Panel › Tarifas |
+| Pago con tarjeta | Terminal del banco no integrado: el cajero copia marca, últimos 4 dígitos y autorización del voucher. Un solo medio de pago por cobro (sin pagos mixtos) | `Caja.cobrar` |
 
 ## Integración (TDW)
 
@@ -24,6 +25,7 @@ Estas definiciones cambian el cobro o el diseño. El código tiene un valor por 
 - Rango de correlativos reservado para DTE emitidos en contingencia (la caja usa hoy `…-9XXXXXXXXXXXXXX` y la oficina `…-8XXXXXXXXXXXXXX`).
 - Punto de venta de Hacienda para los documentos de oficina (hoy `P002`, variable `PUNTO_VENTA_OFICINA`), para que no compartan correlativo con las facturas de caja.
 - Ruta y formato del API del motor DTE para emisión y para el evento de contingencia (`MotorDteHttp`).
+- Banco adquirente y modelo del terminal de tarjetas (POS) de cada parqueo, para evaluar integrarlo con la caja y evitar digitar la autorización.
 - Formato exacto de las placas con serie hexadecimal (confirmar con VMT o SERTRACEN). Hoy, una placa sin separador como `MB12345` se marca como ambigua.
 
 ## Infraestructura

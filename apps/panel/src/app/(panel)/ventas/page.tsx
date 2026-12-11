@@ -79,7 +79,7 @@ export default async function PanelVentas({ searchParams }: { searchParams: Prom
             </div>
           </div>
           <div className="card" style={{ marginTop: 16 }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Detalle por tipo de vehículo y cajero</h3>
+            <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Detalle por tipo de vehículo, forma de pago y cajero</h3>
             <div className="scroll">
               <table>
                 <thead>
@@ -90,6 +90,20 @@ export default async function PanelVentas({ searchParams }: { searchParams: Prom
                     p.porTipo.map((t) => (
                       <tr key={p.parqueo.id + t.tipo}>
                         <td>{p.parqueo.nombre}</td><td>{t.nombre}</td><td className="n">{entero(t.documentos)}</td><td className="n">{dinero(t.total)}</td><td className="n">{t.porcentaje.toFixed(1)} %</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <table style={{ marginTop: 14 }}>
+                <thead>
+                  <tr><th>Parqueo</th><th>Forma de pago</th><th className="n">Tiquetes</th><th className="n">Ventas</th><th className="n">% del parqueo</th></tr>
+                </thead>
+                <tbody>
+                  {ps.flatMap((p) =>
+                    (p.porFormaPago ?? []).map((f) => (
+                      <tr key={p.parqueo.id + f.forma}>
+                        <td>{p.parqueo.nombre}</td><td>{f.nombre}</td><td className="n">{entero(f.documentos)}</td><td className="n">{dinero(f.total)}</td><td className="n">{f.porcentaje.toFixed(1)} %</td>
                       </tr>
                     )),
                   )}

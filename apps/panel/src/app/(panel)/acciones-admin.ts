@@ -38,8 +38,9 @@ export async function cambiarUsuario(usuario: string, d: { nombre?: string; rol?
 
 // ---------- tarifas ----------
 
-export async function guardarTarifas(d: { porTipo: TablaTarifas['porTipo']; boletoPerdido: number; nocturnidad: number; minutosGracia: number; desde?: string }) {
-  return con('tarifas', () => admin.guardarTarifas(d), '/tarifas', (v) => `Tarifas guardadas. Aplican a los boletos emitidos desde ${new Date(v.desde).toLocaleString('es-SV', { timeZone: 'America/El_Salvador', dateStyle: 'short', timeStyle: 'short' })}; las cajas las reciben en unos minutos.`);
+export async function guardarTarifas(d: { porTipo: TablaTarifas['porTipo']; boletoPerdido: number; nocturnidad: number; minutosGracia: number; desde?: string; parqueoId: string | null; nombreParqueo: string }) {
+  const { nombreParqueo, ...datos } = d;
+  return con('tarifas', () => admin.guardarTarifas(datos), '/tarifas', (v) => `Tarifas de ${d.parqueoId ? nombreParqueo : 'todos los parqueos'} guardadas. Aplican a los boletos emitidos desde ${new Date(v.desde).toLocaleString('es-SV', { timeZone: 'America/El_Salvador', dateStyle: 'short', timeStyle: 'short' })}; las cajas las reciben en unos minutos.`);
 }
 
 /** Prueba de cálculo con la tabla que se está editando (aún sin guardar). */

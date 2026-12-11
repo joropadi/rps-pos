@@ -68,15 +68,26 @@ describe('administración, oficina y control de fugas', () => {
       const t0 = (await api().get('/api/v1/admin/tarifas').set(ADMIN).expect(200)).body;
       expect(t0.vigente.porTipo.liviano).toEqual({ diurna: 1, nocturna: 2 });
       const porTipo = { ...t0.vigente.porTipo, liviano: { diurna: 1.5, nocturna: 2.5 } };
-      await api().post('/api/v1/admin/tarifas').set(ADMIN).send({ porTipo, boletoPerdido: 3, nocturnidad: 10, minutosGracia: 10, desde: '2099-12-10T12:00:00-06:00' }).expect(201);
-      await api().post('/api/v1/admin/tarifas').set(ADMIN).send({ porTipo, boletoPerdido: 3, nocturnidad: 10, minutosGracia: 10, desde: '2020-01-01T00:00:00-06:00' }).expect(400);
-      const t1 = (await api().get('/api/v1/admin/tarifas').set(ADMIN).expect(200)).body;
+      await api().post('/api/v1/admin/tarifas').set(ADMIN).send({ porTipo, boletoPerdido: 3, nocturnidad: 10, minutosGracia: 10, desde: '2099-12-10T12:00:00-06:00', parqueoId: 'octava' }).expect(201);
+      await api().post('/api/v1/admin/tarifas').set(ADMIN).send({ porTipo, boletoPerdido: 3, nocturnidad: 10, minutosGracia: 10, desde: '2020-01-01T00:00:00-06:00', parqueoId: 'octava' }).expect(400);
+      const t1 = (await api().get('/api/v1/admin/tarifas?parqueo=octava').set(ADMIN).expect(200)).body;
       expect(t1.versiones).toHaveLength(2);
+      expect(t1.versiones[0].parqueoId).toBe('octava');
+      // Cruz Roja no recibe el cambio de La Octava.
+      const cruz = (await api().get('/api/v1/admin/tarifas?parqueo=cruzroja').set(ADMIN).expect(200)).body;
+      expect(cruz.versiones).toHaveLength(1);
+      expect(cruz.porParqueo.map((p: { parqueoId: string }) => p.parqueoId)).toEqual(['octava', 'cruzroja']);
 
-      const prueba = (entrada: string) =>
-        api().post('/api/v1/admin/tarifas/probar').set(ADMIN).send({ parqueoId: 'octava', tipo: 'liviano', entrada, salida: '2099-12-10T14:30:00-06:00' }).expect(200);
+      const prueba = (entrada: string, parqueo = 'octava') =>
+        api().post('/api/v1/admin/tarifas/probar').set(ADMIN).send({ parqueoId: parqueo, tipo: 'liviano', entrada, salida: '2099-12-10T14:30:00-06:00' }).expect(200);
       expect((await prueba('2099-12-10T11:30:00-06:00')).body.total).toBe(3); // tabla anterior: 3 h a $1
       expect((await prueba('2099-12-10T12:30:00-06:00')).body.total).toBe(3); // tabla nueva: 2 h a $1.50
+      expect((await prueba('2099-12-10T12:30:00-06:00', 'cruzroja')).body.total).toBe(2); // Cruz Roja sigue a $1
+
+      // Un cambio para todos los parqueos rige también en Cruz Roja.
+      const todos = { ...t0.vigente.porTipo, moto: { diurna: 0.75, nocturna: 1 } };
+      await api().post('/api/v1/admin/tarifas').set(ADMIN).send({ porTipo: todos, boletoPerdido: 2, nocturnidad: 10, minutosGracia: 0, desde: '2099-12-11T00:00:00-06:00', parqueoId: null }).expect(201);
+      expect((await api().get('/api/v1/admin/tarifas?parqueo=cruzroja').set(ADMIN).expect(200)).body.versiones).toHaveLength(2);
 
       // La central verifica cada venta con la tabla vigente a su entrada.
       const venta = (entrada: string, total: number) => ({
@@ -85,7 +96,7 @@ describe('administración, oficina y control de fugas', () => {
       const r = await api().post('/api/v1/sync/ventas').set(CAJA_OCTAVA).send({ ventas: [venta('2099-12-10T11:30:00-06:00', 3), venta('2099-12-10T12:30:00-06:00', 3)] }).expect(200);
       expect(r.body.observadas).toEqual([]);
       const cat = await api().get('/api/v1/catalogos').set(CAJA_OCTAVA).expect(200);
-      expect(cat.body.versionesTarifas).toHaveLength(2);
+      expect(cat.body.versionesTarifas).toHaveLength(3); // base general, cambio de La Octava y cambio general
     });
   });
 
@@ -188,5 +199,49 @@ describe('administración, oficina y control de fugas', () => {
       await api().post('/api/v1/sync/bitacora').set(CAJA_OCTAVA).send(b).expect(200);
       expect((await api().post('/api/v1/sync/bitacora').set(CAJA_OCTAVA).send(b).expect(200)).body.nuevas).toBe(0);
     });
+  });
+});
+
+describe('pago con tarjeta', () => {
+  let app: INestApplication;
+  let motor: MotorDteSimulado;
+  beforeEach(async () => {
+    const { Pool: PoolMem } = newDb().adapters.createPg();
+    const pool = new PoolMem() as unknown as Pool;
+    await migrar(pool);
+    motor = new MotorDteSimulado();
+    const config = leerConfig({ ADMIN_API_KEY: 'clave-admin', CAJAS: 'octava-1:octava:clave-octava' });
+    const mod = await Test.createTestingModule({ imports: [AppModule.con(config, pool, motor)] }).compile();
+    app = mod.createNestApplication({ logger: false });
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+  });
+  afterEach(() => app.close());
+
+  it('registra el voucher, envía el código de forma de pago a Hacienda y separa efectivo y tarjeta', async () => {
+    const api = () => request(app.getHttpServer());
+    const venta = (formaPago: string, tarjeta?: object) => ({
+      id: randomUUID(), boleto: '2026-1', placa: 'P1', tipo: 'liviano', entrada: '2026-12-11T09:00:00-06:00', salida: '2026-12-11T10:30:00-06:00',
+      boletoPerdido: false, total: 2, formaPago, cajero: 'Ana López', ...(tarjeta ? { tarjeta } : {}),
+    });
+    await api().post('/api/v1/dte/consumidor-final').set(CAJA_OCTAVA).send(venta('tarjeta_credito')).expect(400); // sin voucher
+    await api().post('/api/v1/dte/consumidor-final').set(CAJA_OCTAVA).send(venta('tarjeta_credito', { marca: 'Visa', ultimos4: '4242', autorizacion: 'A1B2C3' })).expect(200);
+    expect(motor.emitidos.at(-1)).toMatchObject({ codigoFormaPago: '03', referenciaPago: 'A1B2C3' });
+    await api().post('/api/v1/dte/consumidor-final').set(CAJA_OCTAVA).send(venta('tarjeta_debito', { marca: 'Mastercard', ultimos4: '5555', autorizacion: '998877' })).expect(200);
+    expect(motor.emitidos.at(-1)).toMatchObject({ codigoFormaPago: '02' });
+    await api().post('/api/v1/dte/consumidor-final').set(CAJA_OCTAVA).send(venta('efectivo')).expect(200);
+    const r = await api().get('/api/v1/reportes/resumen?desde=2026-12-11&hasta=2026-12-11&parqueo=octava').set(ADMIN).expect(200);
+    expect(r.body.parqueos[0].porFormaPago).toEqual([
+      { forma: 'efectivo', nombre: 'Efectivo', documentos: 1, total: 2, porcentaje: 33.3 },
+      { forma: 'tarjeta_credito', nombre: 'Tarjeta de crédito', documentos: 1, total: 2, porcentaje: 33.3 },
+      { forma: 'tarjeta_debito', nombre: 'Tarjeta de débito', documentos: 1, total: 2, porcentaje: 33.3 },
+    ]);
+    const turno = {
+      id: randomUUID(), cajero: 'Ana López', abiertoEn: '2026-12-11T06:00:00-06:00', cerradoEn: '2026-12-11T14:00:00-06:00',
+      fondo: 25, documentos: 3, totalVentas: 6, totalEfectivo: 2, totalTarjeta: 4, declarado: 27, diferencia: 0,
+    };
+    await api().post('/api/v1/sync/turnos').set(CAJA_OCTAVA).send({ turnos: [turno] }).expect(200);
+    const c = await api().get('/api/v1/reportes/cierres?desde=2026-12-11&hasta=2026-12-11').set(ADMIN).expect(200);
+    expect(c.body.turnos[0]).toMatchObject({ totalVentas: 6, totalEfectivo: 2, totalTarjeta: 4 });
   });
 });

@@ -71,7 +71,13 @@ export function abrirDb(ruta: string): Db {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
   db.exec(ESQUEMA);
   // Columnas agregadas después de la primera versión.
-  for (const alter of ['ALTER TABLE turnos ADD COLUMN sincronizado INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE bitacora ADD COLUMN sincronizada INTEGER NOT NULL DEFAULT 0']) {
+  for (const alter of [
+    'ALTER TABLE turnos ADD COLUMN sincronizado INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE bitacora ADD COLUMN sincronizada INTEGER NOT NULL DEFAULT 0',
+    // Pago con tarjeta: forma de pago y datos del voucher (nunca el número completo de la tarjeta).
+    "ALTER TABLE ventas ADD COLUMN forma_pago TEXT NOT NULL DEFAULT 'efectivo'",
+    'ALTER TABLE ventas ADD COLUMN tarjeta TEXT',
+  ]) {
     try {
       db.exec(alter);
     } catch {

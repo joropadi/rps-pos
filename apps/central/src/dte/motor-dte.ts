@@ -30,6 +30,10 @@ export interface SolicitudDte {
   gravada: number;
   iva: number;
   formaPago: string;
+  /** Código de Hacienda: 01 efectivo, 02 tarjeta de débito, 03 tarjeta de crédito, 05 transferencia. */
+  codigoFormaPago?: string;
+  /** Referencia del pago con tarjeta (número de autorización del voucher). */
+  referenciaPago?: string;
   /** Venta de caja que origina la factura. */
   referencia?: { ventaId: string; boleto: string; placa: string };
   /** Documentos de oficina. */
@@ -64,6 +68,8 @@ export abstract class MotorDte {
 export class MotorDteSimulado extends MotorDte {
   /** Ponerlo en true simula que Hacienda no responde. */
   fallar = false;
+  /** Solicitudes recibidas (las últimas 100), para pruebas. */
+  readonly emitidos: SolicitudDte[] = [];
   private correlativos = new Map<string, number>();
 
   /** Continúa la numeración después de números de control ya usados (por ejemplo, datos de demo). */
@@ -78,6 +84,8 @@ export class MotorDteSimulado extends MotorDte {
 
   async emitir(s: SolicitudDte): Promise<RespuestaDte> {
     if (this.fallar) throw new MotorDteNoDisponible('Simulador: Hacienda sin respuesta');
+    this.emitidos.push(s);
+    if (this.emitidos.length > 100) this.emitidos.shift();
     const clave = s.emisor.establecimiento + s.emisor.puntoVenta;
     const n = (this.correlativos.get(s.tipoDte + clave) ?? 0) + 1;
     this.correlativos.set(s.tipoDte + clave, n);

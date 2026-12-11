@@ -16,6 +16,8 @@ export interface Usuario {
 
 export interface VersionTarifa {
   id: number;
+  /** Parqueo al que aplica; null es para todos. */
+  parqueoId: string | null;
   desde: string;
   tabla: TablaTarifas;
   creadoPor: string;
@@ -103,8 +105,14 @@ export const admin = {
   crearUsuario: (d: { nombre: string; usuario?: string; rol: Rol; parqueoId: string | null; clave: string }) => llamar<Usuario>('/admin/usuarios', { metodo: 'POST', cuerpo: d }),
   cambiarUsuario: (usuario: string, d: Partial<Pick<Usuario, 'nombre' | 'rol' | 'parqueoId' | 'activo'>> & { clave?: string }) =>
     llamar<Usuario>(`/admin/usuarios/${encodeURIComponent(usuario)}`, { metodo: 'PATCH', cuerpo: d }),
-  tarifas: () => llamar<{ vigente: TablaTarifas; versiones: VersionTarifa[] }>('/admin/tarifas'),
-  guardarTarifas: (d: { porTipo: TablaTarifas['porTipo']; boletoPerdido: number; nocturnidad: number; minutosGracia: number; desde?: string }) =>
+  tarifas: (parqueo?: string) =>
+    llamar<{
+      parqueoId: string;
+      vigente: TablaTarifas;
+      versiones: VersionTarifa[];
+      porParqueo: { parqueoId: string; nombre: string; activo: boolean; vigente: TablaTarifas; desde: string; propia: boolean }[];
+    }>(`/admin/tarifas${parqueo ? `?parqueo=${encodeURIComponent(parqueo)}` : ''}`),
+  guardarTarifas: (d: { porTipo: TablaTarifas['porTipo']; boletoPerdido: number; nocturnidad: number; minutosGracia: number; desde?: string; parqueoId: string | null }) =>
     llamar<VersionTarifa>('/admin/tarifas', { metodo: 'POST', cuerpo: d }),
   parqueos: () => llamar<{ parqueos: ParqueoAdmin[] }>('/admin/parqueos'),
   crearParqueo: (d: Omit<ParqueoAdmin, 'vehiculosDentro' | 'cajas' | 'id'> & { id?: string }) => llamar<ParqueoAdmin>('/admin/parqueos', { metodo: 'POST', cuerpo: d }),

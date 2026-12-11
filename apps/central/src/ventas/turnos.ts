@@ -18,6 +18,8 @@ export const TurnoSchema = z.object({
   fondo: dinero,
   documentos: z.number().int().nonnegative(),
   totalVentas: dinero,
+  totalEfectivo: dinero.optional(),
+  totalTarjeta: dinero.optional(),
   declarado: dinero,
   diferencia: dinero,
   contingenciaTraspasada: z.number().int().nonnegative().default(0),
@@ -47,11 +49,12 @@ export class TurnosRepository {
       if (existe.rows.length) continue;
       await this.pool.query(
         `INSERT INTO turnos (id, parqueo_id, caja_id, cajero, abierto_en, cerrado_en, fecha_operacion, fondo, documentos,
-           total_ventas, declarado, diferencia, contingencia_traspasada, autorizado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+           total_ventas, declarado, diferencia, contingencia_traspasada, autorizado_por, total_efectivo, total_tarjeta)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
         [
           t.id, parqueoId, cajaId, t.cajero, t.abiertoEn, t.cerradoEn, fechaOperacion(t.cerradoEn, apertura), t.fondo,
           t.documentos, t.totalVentas, t.declarado, t.diferencia, t.contingenciaTraspasada, t.autorizadoPor,
+          t.totalEfectivo ?? t.totalVentas, t.totalTarjeta ?? 0,
         ],
       );
       nuevos++;
@@ -85,6 +88,8 @@ export class TurnosRepository {
       fondo: num(x.fondo),
       documentos: num(x.documentos),
       totalVentas: num(x.total_ventas),
+      totalEfectivo: x.total_efectivo === null || x.total_efectivo === undefined ? num(x.total_ventas) : num(x.total_efectivo),
+      totalTarjeta: num(x.total_tarjeta),
       declarado: num(x.declarado),
       diferencia: num(x.diferencia),
       contingenciaTraspasada: num(x.contingencia_traspasada),

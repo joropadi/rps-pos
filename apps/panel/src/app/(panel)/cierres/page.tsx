@@ -32,7 +32,7 @@ export default async function Cierres({ searchParams }: { searchParams: Promise<
               </p>
               <table>
                 <thead>
-                  <tr><th>Fecha</th><th>Parqueo</th><th>Cajero</th><th>Turno</th><th className="n">Docs.</th><th className="n">Sistema</th><th className="n">Declarado</th><th className="n">Diferencia</th></tr>
+                  <tr><th>Fecha</th><th>Parqueo</th><th>Cajero</th><th>Turno</th><th className="n">Docs.</th><th className="n">Sistema</th><th className="n">Efectivo</th><th className="n">Tarjeta</th><th className="n">Efectivo declarado</th><th className="n">Diferencia</th></tr>
                 </thead>
                 <tbody>
                   {turnos.slice(0, 300).map((t) => (
@@ -46,6 +46,8 @@ export default async function Cierres({ searchParams }: { searchParams: Promise<
                       <td>{hora(t.abiertoEn)}–{hora(t.cerradoEn)}</td>
                       <td className="n">{t.documentos}</td>
                       <td className="n">{dinero(t.totalVentas)}</td>
+                      <td className="n">{dinero(t.totalEfectivo)}</td>
+                      <td className="n">{dinero(t.totalTarjeta)}</td>
                       <td className="n">{dinero(t.declarado - t.fondo)}</td>
                       <td className="n" style={{ color: t.diferencia ? 'var(--bad)' : 'var(--ok)' }}>{dinero(t.diferencia)}</td>
                     </tr>

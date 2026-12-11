@@ -19,6 +19,7 @@ export interface VentaRegistro {
   totalCalculado: number;
   observada: boolean;
   formaPago: string;
+  tarjeta: { marca: string; ultimos4: string; autorizacion: string } | null;
   cajero: string;
   dteNumeroControl: string | null;
   dteCodigoGeneracion: string | null;
@@ -57,8 +58,8 @@ export class VentasRepository {
       const r = await this.pool.query(
         `INSERT INTO ventas (id, parqueo_id, caja_id, boleto, placa, tipo_vehiculo, entrada, salida, fecha_operacion,
            boleto_perdido, total, gravada, iva, total_calculado, observada, forma_pago, cajero,
-           dte_numero_control, dte_codigo_generacion, dte_sello, dte_estado, emitida_en_contingencia, transmitida_en)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+           dte_numero_control, dte_codigo_generacion, dte_sello, dte_estado, emitida_en_contingencia, transmitida_en, tarjeta)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
          ON CONFLICT (id) DO NOTHING
          RETURNING id`,
         [
@@ -66,6 +67,7 @@ export class VentasRepository {
           v.boletoPerdido, v.total, v.gravada, v.iva, v.totalCalculado, v.observada, v.formaPago, v.cajero,
           v.dteNumeroControl, v.dteCodigoGeneracion, v.dteSello, v.dteEstado,
           v.emitidaEnContingencia ?? v.dteEstado === 'contingencia', v.transmitidaEn ?? null,
+          v.tarjeta ? JSON.stringify(v.tarjeta) : null,
         ],
       );
       if (r.rows.length > 0) insertados.push(v.id);
@@ -153,7 +155,7 @@ export class VentasRepository {
       filtro += ` AND cajero = $${params.length}`;
     }
     const r = await this.pool.query(
-      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, placa, entrada, salida, total, gravada, iva,
+      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, placa, forma_pago, entrada, salida, total, gravada, iva,
               boleto_perdido, observada, emitida_en_contingencia, transmitida_en, dte_estado, dte_numero_control
          FROM ventas WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}`,
       params,
@@ -165,6 +167,7 @@ export class VentasRepository {
       tipo: x.tipo_vehiculo,
       cajero: x.cajero,
       placa: x.placa,
+      formaPago: x.forma_pago ?? 'efectivo',
       entrada: new Date(x.entrada).getTime(),
       salida: new Date(x.salida).getTime(),
       total: num(x.total),
@@ -187,6 +190,7 @@ export interface FilaReporte {
   tipo: string;
   cajero: string;
   placa: string;
+  formaPago: string;
   entrada: number;
   salida: number;
   total: number;

@@ -272,7 +272,7 @@ export function Descargas({ reporte, consulta }: { reporte: string; consulta: st
 }
 
 /** Filtro adicional que se guarda en la URL (por ejemplo, usuario de la bitácora o tipo de documento). */
-export function SelectParametro({ nombre, etiqueta, valor, opciones, todos }: { nombre: string; etiqueta: string; valor: string; opciones: { valor: string; etiqueta: string }[]; todos: string }) {
+export function SelectParametro({ nombre, etiqueta, valor, opciones, todos, sinTodos }: { nombre: string; etiqueta: string; valor: string; opciones: { valor: string; etiqueta: string }[]; todos: string; sinTodos?: boolean }) {
   const router = useRouter();
   const ruta = usePathname();
   const params = useSearchParams();
@@ -288,7 +288,7 @@ export function SelectParametro({ nombre, etiqueta, valor, opciones, todos }: { 
           router.push(`${ruta}?${p}`);
         }}
       >
-        <option value="">{todos}</option>
+        {!sinTodos && <option value="">{todos}</option>}
         {valor && !opciones.some((o) => o.valor === valor) && <option value={valor}>{valor}</option>}
         {opciones.map((o) => (
           <option key={o.valor} value={o.valor}>{o.etiqueta}</option>

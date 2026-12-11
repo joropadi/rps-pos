@@ -129,30 +129,39 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
     }
   }
 
-  const cols = 23;
+  // Cerca de 3 de cada 10 cobros con tarjeta (crédito o débito), con el voucher del terminal.
+  const MARCAS = ['Visa', 'Visa', 'Mastercard', 'American Express'] as const;
+  const formaDe = (i: number) => (i % 10 < 2 ? 'tarjeta_credito' : i % 10 === 2 ? 'tarjeta_debito' : 'efectivo');
+  const tarjetaDe = (i: number) =>
+    formaDe(i) === 'efectivo'
+      ? null
+      : JSON.stringify({ marca: MARCAS[i % 4], ultimos4: String(1000 + ((i * 7919) % 9000)), autorizacion: String(100000 + ((i * 104729) % 900000)) });
+  ventas.forEach((v, i) => ((v as Venta & { forma?: string }).forma = formaDe(i)));
+  const cols = 24;
   for (let i = 0; i < ventas.length; i += 400) {
     const lote = ventas.slice(i, i + 400);
     const valores: unknown[] = [];
     const filas = lote.map((v, k) => {
       valores.push(v.id, v.parqueo, v.caja, v.boleto, v.placa, v.tipo, v.entrada, v.salida, v.fecha, v.perdido, v.total, v.gravada, v.iva,
-        v.total, false, 'efectivo', v.cajero, v.control, v.codigo, v.sello, 'sellado', v.contingencia, v.transmitida);
+        v.total, false, formaDe(i + k), v.cajero, v.control, v.codigo, v.sello, 'sellado', v.contingencia, v.transmitida, tarjetaDe(i + k));
       return `(${Array.from({ length: cols }, (_, j) => `$${k * cols + j + 1}`).join(',')})`;
     });
     await pool.query(
       `INSERT INTO ventas (id, parqueo_id, caja_id, boleto, placa, tipo_vehiculo, entrada, salida, fecha_operacion, boleto_perdido,
          total, gravada, iva, total_calculado, observada, forma_pago, cajero, dte_numero_control, dte_codigo_generacion, dte_sello,
-         dte_estado, emitida_en_contingencia, transmitida_en) VALUES ${filas.join(',')}`,
+         dte_estado, emitida_en_contingencia, transmitida_en, tarjeta) VALUES ${filas.join(',')}`,
       valores,
     );
   }
 
   // Un cierre por cajero y jornada, con diferencias ocasionales.
-  const porTurno = new Map<string, { parqueo: string; fecha: string; cajero: string; docs: number; total: number; ini: number; fin: number }>();
+  const porTurno = new Map<string, { parqueo: string; fecha: string; cajero: string; docs: number; total: number; tarjeta: number; ini: number; fin: number }>();
   for (const v of ventas) {
     const k = `${v.parqueo}|${v.fecha}|${v.cajero}`;
-    const t = porTurno.get(k) ?? { parqueo: v.parqueo, fecha: v.fecha, cajero: v.cajero, docs: 0, total: 0, ini: Infinity, fin: 0 };
+    const t = porTurno.get(k) ?? { parqueo: v.parqueo, fecha: v.fecha, cajero: v.cajero, docs: 0, total: 0, tarjeta: 0, ini: Infinity, fin: 0 };
     t.docs++;
     t.total += v.total;
+    if ((v as Venta & { forma?: string }).forma !== 'efectivo') t.tarjeta += v.total;
     t.ini = Math.min(t.ini, Date.parse(v.salida) - 30 * 60_000);
     t.fin = Math.max(t.fin, Date.parse(v.salida) + 10 * 60_000);
     porTurno.set(k, t);
@@ -160,11 +169,13 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
   let turnos = 0;
   for (const t of porTurno.values()) {
     const total = Math.round(t.total * 100) / 100;
+    const tarjeta = Math.round(t.tarjeta * 100) / 100;
+    const efectivo = Math.round((total - tarjeta) * 100) / 100;
     const dif = R() < 0.08 ? Math.round((R() - 0.5) * 400) / 100 : 0;
     await pool.query(
-      `INSERT INTO turnos (id, parqueo_id, caja_id, cajero, abierto_en, cerrado_en, fecha_operacion, fondo, documentos, total_ventas, declarado, diferencia)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [randomUUID(), t.parqueo, `${t.parqueo}-1`, t.cajero, isoLocal(t.ini), isoLocal(t.fin), t.fecha, 25, t.docs, total, Math.round((25 + total + dif) * 100) / 100, dif],
+      `INSERT INTO turnos (id, parqueo_id, caja_id, cajero, abierto_en, cerrado_en, fecha_operacion, fondo, documentos, total_ventas, declarado, diferencia, total_efectivo, total_tarjeta)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [randomUUID(), t.parqueo, `${t.parqueo}-1`, t.cajero, isoLocal(t.ini), isoLocal(t.fin), t.fecha, 25, t.docs, total, Math.round((25 + efectivo + dif) * 100) / 100, dif, efectivo, tarjeta],
     );
     turnos++;
     await pool.query('INSERT INTO bitacora (id, momento, origen, parqueo_id, usuario, accion) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12)', [

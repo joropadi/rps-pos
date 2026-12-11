@@ -6,7 +6,7 @@ import { CajaActual, CajaGuard } from '../comun/auth';
 import { fechaOperacion } from '../comun/fechas';
 import { ZodPipe } from '../comun/zod.pipe';
 import { PARQUEOS, type Caja, type Parqueo } from '../config';
-import { VentaSchema, type Venta } from '../ventas/ventas.schema';
+import { CODIGO_FORMA_PAGO, VentaSchema, type Venta } from '../ventas/ventas.schema';
 import { VentasRepository, type VentaRegistro } from '../ventas/ventas.repository';
 import { MotorDte, MotorDteNoDisponible, type ItemDte, type RespuestaDte, type SolicitudDte } from './motor-dte';
 
@@ -44,6 +44,8 @@ function preparar(parqueo: Parqueo, caja: Caja, v: Venta, versiones: VersionTari
       gravada,
       iva,
       formaPago: v.formaPago,
+      codigoFormaPago: CODIGO_FORMA_PAGO[v.formaPago] ?? '01',
+      referenciaPago: v.tarjeta?.autorizacion,
       referencia: { ventaId: v.id, boleto: v.boleto, placa },
     },
     registro: {
@@ -63,6 +65,7 @@ function preparar(parqueo: Parqueo, caja: Caja, v: Venta, versiones: VersionTari
       totalCalculado: cobro.total,
       observada: !coincide,
       formaPago: v.formaPago,
+      tarjeta: v.tarjeta ?? null,
       cajero: v.cajero,
       dteNumeroControl: v.dte?.numeroControl ?? null,
       dteCodigoGeneracion: v.dte?.codigoGeneracion ?? null,
@@ -89,7 +92,7 @@ export class DteController {
   @Post('consumidor-final')
   @HttpCode(200)
   async emitir(@CajaActual() caja: Caja, @Body(new ZodPipe(VentaSchema)) v: Venta): Promise<RespuestaDte & { ventaId: string }> {
-    const { solicitud, registro } = preparar(PARQUEOS[caja.parqueoId]!, caja, { ...v, dte: undefined }, await this.tarifas.versiones());
+    const { solicitud, registro } = preparar(PARQUEOS[caja.parqueoId]!, caja, { ...v, dte: undefined }, await this.tarifas.versiones(caja.parqueoId));
     await this.ventas.guardar([registro]);
     try {
       const r = await this.motor.emitir(solicitud);
@@ -112,7 +115,7 @@ export class DteController {
   @HttpCode(200)
   async contingencia(@CajaActual() caja: Caja, @Body(new ZodPipe(LoteContingenciaSchema)) lote: z.infer<typeof LoteContingenciaSchema>) {
     const parqueo = PARQUEOS[caja.parqueoId]!;
-    const versiones = await this.tarifas.versiones();
+    const versiones = await this.tarifas.versiones(caja.parqueoId);
     const preparados = lote.ventas.map((v) => ({ v, ...preparar(parqueo, caja, v, versiones) }));
     await this.ventas.guardar(preparados.map((p) => p.registro));
     let resultados: { codigoGeneracion: string; sello: string }[];

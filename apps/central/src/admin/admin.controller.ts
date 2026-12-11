@@ -37,6 +37,8 @@ const TarifasSchema = z.object({
   minutosGracia: z.number().int().min(0).max(120),
   /** Desde cuándo aplica; por omisión, de inmediato. Solo a boletos emitidos desde ese momento. */
   desde: z.string().datetime({ offset: true }).optional(),
+  /** Parqueo al que aplica; null aplica a todos los parqueos. */
+  parqueoId: ParqueoId.nullable(),
 });
 const PruebaSchema = z.object({
   parqueoId: ParqueoId,
@@ -44,7 +46,7 @@ const PruebaSchema = z.object({
   entrada: z.string().datetime({ offset: true }),
   salida: z.string().datetime({ offset: true }),
   boletoPerdido: z.boolean().default(false),
-  tabla: TarifasSchema.omit({ desde: true }).optional(),
+  tabla: TarifasSchema.omit({ desde: true, parqueoId: true }).optional(),
 });
 
 const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora HH:MM');
@@ -154,26 +156,37 @@ export class AdminController {
 
   // ---------- tarifas ----------
 
+  /** Tarifas de un parqueo (las suyas y las generales) y la tabla vigente hoy en cada parqueo. */
   @Get('admin/tarifas')
-  async verTarifas() {
-    const versiones = await this.tarifas.versiones();
-    return { vigente: tarifaVigente(versiones, Date.now()), versiones };
+  async verTarifas(@Query(new ZodPipe(z.object({ parqueo: ParqueoId.optional() }))) q: { parqueo?: string }) {
+    const parqueoId = q.parqueo ?? Object.values(PARQUEOS).find((p) => p.activo)?.id ?? Object.keys(PARQUEOS)[0]!;
+    const versiones = await this.tarifas.versiones(parqueoId);
+    const porParqueo = await Promise.all(
+      Object.values(PARQUEOS).map(async (p) => {
+        const vs = await this.tarifas.versiones(p.id);
+        const ahora = Date.now();
+        const vigente = vs.filter((v) => new Date(v.desde).getTime() <= ahora).sort((a, b) => b.desde.localeCompare(a.desde) || b.id - a.id)[0] ?? vs.at(-1)!;
+        return { parqueoId: p.id, nombre: p.nombre, activo: p.activo, vigente: vigente.tabla, desde: vigente.desde, propia: vigente.parqueoId === p.id };
+      }),
+    );
+    return { parqueoId, vigente: tarifaVigente(versiones, Date.now()), versiones, porParqueo };
   }
 
   @Post('admin/tarifas')
   async guardarTarifas(@UsuarioPanel() quien: string, @Body(new ZodPipe(TarifasSchema)) b: z.infer<typeof TarifasSchema>) {
-    const actual = tarifaVigente(await this.tarifas.versiones(), Date.now());
+    const actual = tarifaVigente(await this.tarifas.versiones(b.parqueoId ?? undefined), Date.now());
     const ahora = Date.now();
     if (b.desde && new Date(b.desde).getTime() < ahora - 5 * 60_000) {
       throw new BadRequestException({ mensaje: 'Las tarifas no se pueden aplicar hacia atrás: elija ahora o una fecha futura.' });
     }
     const desde = b.desde && new Date(b.desde).getTime() > ahora ? new Date(b.desde).toISOString() : new Date(ahora).toISOString();
     const tabla: TablaTarifas = { ...actual, porTipo: b.porTipo, boletoPerdido: b.boletoPerdido, nocturnidad: b.nocturnidad, minutosGracia: b.minutosGracia, vigenteDesde: fechaLocal(desde) };
-    const v = await this.tarifas.guardar(tabla, desde, quien);
+    const v = await this.tarifas.guardar(tabla, desde, quien, b.parqueoId);
     const t = b.porTipo;
     await this.log(
       quien,
-      `Tarifas actualizadas, vigentes desde ${new Date(new Date(desde).getTime() - 6 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')}: moto ${t.moto.diurna}/${t.moto.nocturna}, liviano ${t.liviano.diurna}/${t.liviano.nocturna}, camión pequeño ${t.camion_pequeno.diurna}/${t.camion_pequeno.nocturna}, camión grande ${t.camion_grande.diurna}/${t.camion_grande.nocturna}, perdido ${b.boletoPerdido}, nocturnidad ${b.nocturnidad}, gracia ${b.minutosGracia} min`,
+      `Tarifas de ${b.parqueoId ? PARQUEOS[b.parqueoId]!.nombre : 'todos los parqueos'} actualizadas, vigentes desde ${new Date(new Date(desde).getTime() - 6 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')}: moto ${t.moto.diurna}/${t.moto.nocturna}, liviano ${t.liviano.diurna}/${t.liviano.nocturna}, camión pequeño ${t.camion_pequeno.diurna}/${t.camion_pequeno.nocturna}, camión grande ${t.camion_grande.diurna}/${t.camion_grande.nocturna}, perdido ${b.boletoPerdido}, nocturnidad ${b.nocturnidad}, gracia ${b.minutosGracia} min`,
+      b.parqueoId,
     );
     return v;
   }
@@ -182,7 +195,7 @@ export class AdminController {
   @Post('admin/tarifas/probar')
   @HttpCode(200)
   async probar(@Body(new ZodPipe(PruebaSchema)) b: z.infer<typeof PruebaSchema>) {
-    const base = tarifaVigente(await this.tarifas.versiones(), b.entrada);
+    const base = tarifaVigente(await this.tarifas.versiones(b.parqueoId), b.entrada);
     const tabla = b.tabla ? { ...base, ...b.tabla } : base;
     return calcularCobro({ tipo: b.tipo, entrada: b.entrada, salida: b.salida, boletoPerdido: b.boletoPerdido, horario: PARQUEOS[b.parqueoId]!.horario, tabla });
   }

@@ -21,7 +21,7 @@ export class CatalogosController {
   @Get()
   async obtener(@CajaActual() caja: Caja) {
     await cargarParqueos(this.pool);
-    const versiones = await this.tarifas.versiones();
+    const versiones = await this.tarifas.versiones(caja.parqueoId);
     // Usuarios que pueden entrar a esta caja: cajeros del parqueo y administradores, activos.
     const usuarios = (await this.usuarios.listarConClave())
       .filter((u) => u.activo && (u.rol === 'Administrador' || (u.rol === 'Cajero' && u.parqueoId === caja.parqueoId)))

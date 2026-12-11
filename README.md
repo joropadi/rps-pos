@@ -73,7 +73,8 @@ El PIN de administrador para autorizar cierres y entradas con el parqueo lleno e
 
 - Pantalla igual a la demo aprobada: inicio de sesión por usuario, apertura, entrada (F2), salida y cobro (F4), cierre (F8), modo claro y oscuro.
 - Cada cajero entra con su usuario y contraseña. Los usuarios, las tarifas y los datos del parqueo bajan de la central cada 2 minutos y se guardan en la base local, así que la caja sigue validando sin internet. `CAJA_USUARIOS` solo se usa hasta la primera descarga. La sesión dura 12 horas; el turno queda a nombre del usuario.
-- Cada boleto se cobra con la tabla de tarifas vigente a su hora de entrada.
+- Cada boleto se cobra con la tabla de tarifas de su parqueo vigente a su hora de entrada.
+- Pago en efectivo o con tarjeta de crédito o débito. Con tarjeta, el cajero pasa la tarjeta en el terminal del banco y copia del voucher la marca, los últimos 4 dígitos y la autorización (nunca el número completo). No hay cambio ni se abre la gaveta. El DTE lleva el código de forma de pago de Hacienda (01 efectivo, 02 débito, 03 crédito) y el corte separa efectivo y tarjeta: el efectivo esperado solo cuenta el efectivo.
 - Capacidad máxima: con el parqueo lleno la caja no emite otro boleto sin autorización (PIN o sesión de administrador), y lo anota en la bitácora.
 - Envía a la central su estado (turno abierto, cola de contingencia, vehículos dentro), su bitácora y las lecturas de las cámaras.
 - Un parqueo creado en el panel necesita conexión la primera vez para que la caja conozca sus datos.
@@ -122,8 +123,8 @@ Las cajas se autentican con `x-caja-id` y `x-caja-key` (las de `CAJAS` o las cre
 
 - Inicio de sesión con los usuarios de la central y sesión firmada de 8 horas. El menú depende del rol, igual que en la demo: Administrador ve todo; Facturación oficina, Oficina y Libro de ventas; Consulta, los reportes. Los cajeros usan la caja.
 - **Oficina:** facturación detallada (CCF, factura, nota de crédito que ajusta un CCF del cliente, sujeto excluido) con las reglas de IVA de cada tipo y el límite de 1000 caracteres; documentos emitidos con transmisión de los que quedaron en contingencia; clientes.
-- **Administración:** tarifas con prueba de cálculo e historial; usuarios; parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja.
-- **Reportes:** panel de ventas, ocupación con capacidad, cierres (con turnos abiertos), contingencia (con la cola local de las cajas), control de fugas con las lecturas de cámara y libro de ventas con copia en CSV.
+- **Administración:** tarifas propias de cada parqueo (o un cambio para todos), con prueba de cálculo e historial; usuarios; parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja.
+- **Reportes:** panel de ventas (con ventas por forma de pago), ocupación con capacidad, cierres (con efectivo y tarjeta por turno, y turnos abiertos), contingencia (con la cola local de las cajas), control de fugas con las lecturas de cámara y libro de ventas con copia en CSV.
 - Mismo diseño que la demo aprobada: menú lateral, filtros de periodo y parqueo, modo claro y oscuro.
 - Filtros en todos los reportes: período, parqueo y cajero (`GET /reportes/cajeros` lista los cajeros con actividad en el período).
 - Cada reporte se descarga en PDF o Excel con los filtros activos (`/exportar/<reporte>?formato=pdf|xlsx`). Cada parqueo va en su propia hoja de Excel y en sus propias páginas del PDF; nunca se consolidan.

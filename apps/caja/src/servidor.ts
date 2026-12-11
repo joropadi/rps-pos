@@ -141,8 +141,16 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
 
   r.post('/cobrar/:numero', async (req, res) => {
     const salida = o.demo && req.body.salida ? new Date(String(req.body.salida)).toISOString() : undefined;
-    const v = await caja.cobrar(req.params.numero!, { recibido: Number(req.body.recibido), boletoPerdido: Boolean(req.body.boletoPerdido), salida });
-    res.json({ ...v, tiquete: await conQr(v.tiquete), impreso: await imprimir(v.tiquete, true) });
+    const formaPago = ['efectivo', 'tarjeta_credito', 'tarjeta_debito'].includes(req.body.formaPago) ? req.body.formaPago : 'efectivo';
+    const v = await caja.cobrar(req.params.numero!, {
+      recibido: Number(req.body.recibido),
+      boletoPerdido: Boolean(req.body.boletoPerdido),
+      salida,
+      formaPago,
+      tarjeta: req.body.tarjeta && typeof req.body.tarjeta === 'object' ? req.body.tarjeta : undefined,
+    });
+    // La gaveta solo se abre con efectivo.
+    res.json({ ...v, tiquete: await conQr(v.tiquete), impreso: await imprimir(v.tiquete, formaPago === 'efectivo') });
   });
 
   r.post('/contingencia/transmitir', async (_req, res) => res.json({ selladas: await caja.transmitirContingencia() }));

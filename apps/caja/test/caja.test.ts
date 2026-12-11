@@ -305,3 +305,46 @@ describe('Caja conectada a la administración central', () => {
     expect(enviados.estado![0]).toEqual({ turno: { cajero: 'Ana López', abiertoEn: expect.any(String), documentos: 0, total: 0 }, colaContingencia: 0, vehiculosDentro: 1, placasDentro: ['P123456'] });
   });
 });
+
+describe('pago con tarjeta', () => {
+  it('cobra con tarjeta sin cambio, no suma al efectivo esperado y lo imprime', async () => {
+    let ahora = new Date('2026-12-11T09:00:00-06:00');
+    const enviadas: unknown[] = [];
+    const caja = new Caja(abrirDb(':memory:'), {
+      cajaId: 'octava-1',
+      parqueo: PARQUEO,
+      secretoQr: 's',
+      reloj: () => ahora,
+      central: {
+        emitirDte: async (v) => (enviadas.push(v), { numeroControl: 'DTE-01-S002P001-000000000000001', codigoGeneracion: 'C', sello: 'S' }),
+        sincronizar: async (vs) => ({ nuevas: vs.length, duplicadas: 0 }),
+        transmitirContingencia: async () => [],
+        sincronizarTurnos: async () => ({}),
+        catalogos: async () => ({}),
+      },
+    });
+    caja.abrirTurno('Ana López', 25);
+    const b1 = caja.emitirBoleto({ placa: 'P1' });
+    const b2 = caja.emitirBoleto({ placa: 'P2' });
+    ahora = new Date('2026-12-11T10:30:00-06:00');
+    await expect(caja.cobrar(b1.boleto.numero, { formaPago: 'tarjeta_credito', tarjeta: { marca: 'Visa', ultimos4: '12', autorizacion: '123456' } })).rejects.toThrow(/últimos 4/);
+    await expect(caja.cobrar(b1.boleto.numero, { formaPago: 'tarjeta_credito', tarjeta: { marca: 'Visa', ultimos4: '4242', autorizacion: '' } })).rejects.toThrow(/autorización/);
+    const t = await caja.cobrar(b1.boleto.numero, { formaPago: 'tarjeta_credito', tarjeta: { marca: 'Visa', ultimos4: '4242', autorizacion: 'a1b2c3' } });
+    expect(t.cambioC).toBe(0);
+    expect(t.venta).toMatchObject({ formaPago: 'tarjeta_credito', tarjeta: { marca: 'Visa', ultimos4: '4242', autorizacion: 'A1B2C3' } });
+    expect(t.tiquete.texto).toContain('Visa ****4242  Aut. A1B2C3');
+    expect(t.tiquete.texto).not.toContain('Cambio');
+    expect(enviadas[0]).toMatchObject({ formaPago: 'tarjeta_credito', tarjeta: { ultimos4: '4242' } });
+    await caja.cobrar(b2.boleto.numero, { recibido: 5 });
+    const k = caja.corte();
+    expect(k.totalC).toBe(400);
+    expect(k.efectivoC).toBe(200);
+    expect(k.tarjetaC).toBe(200);
+    expect(k.esperadoC).toBe(2500 + 200);
+    expect(k.porFormaPago).toEqual([
+      { forma: 'efectivo', cantidad: 1, totalC: 200 },
+      { forma: 'tarjeta_credito', cantidad: 1, totalC: 200 },
+      { forma: 'tarjeta_debito', cantidad: 0, totalC: 0 },
+    ]);
+  });
+});

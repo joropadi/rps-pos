@@ -84,10 +84,19 @@ export function tiqueteFactura(
     gravadaC: number;
     ivaC: number;
     recibidoC: number;
+    formaPago?: 'efectivo' | 'tarjeta_credito' | 'tarjeta_debito';
+    tarjeta?: { marca: string; ultimos4: string; autorizacion: string } | null;
     cajero: string;
     urlConsulta: string;
   },
 ): Tiquete {
+  const pago =
+    v.formaPago && v.formaPago !== 'efectivo' && v.tarjeta
+      ? [
+          linea(v.formaPago === 'tarjeta_credito' ? 'Tarjeta de credito' : 'Tarjeta de debito', money(v.totalC)),
+          `${v.tarjeta.marca} ****${v.tarjeta.ultimos4}  Aut. ${v.tarjeta.autorizacion}`,
+        ]
+      : [linea('Efectivo', money(v.recibidoC)), linea('Cambio', money(v.recibidoC - v.totalC))];
   const lineas = [
     ...encabezado(e),
     centrar('FACTURA ELECTRONICA'),
@@ -109,8 +118,7 @@ export function tiqueteFactura(
     linea('TOTAL (IVA incluido)', money(v.totalC)),
     linea('Ventas gravadas', money(v.gravadaC)),
     linea('IVA', money(v.ivaC)),
-    linea('Efectivo', money(v.recibidoC)),
-    linea('Cambio', money(v.recibidoC - v.totalC)),
+    ...pago,
     `Cajero: ${v.cajero}`,
     centrar('Consulte su factura electronica'),
   ];
@@ -130,6 +138,9 @@ export interface Corte {
   ivaC: number;
   contingenciaPendiente: number;
   fondoC: number;
+  porFormaPago?: { forma: 'efectivo' | 'tarjeta_credito' | 'tarjeta_debito'; cantidad: number; totalC: number }[];
+  efectivoC?: number;
+  tarjetaC?: number;
   esperadoC: number;
   declaradoC: number | null;
   diferenciaC: number | null;
@@ -151,6 +162,9 @@ export function tiqueteCorte(e: DatosEmisor, c: Corte): Tiquete {
     linea('IVA', money(c.ivaC)),
     linea('Ventas exentas', '$0.00'),
     linea('Ventas no sujetas', '$0.00'),
+    separador,
+    ...(c.porFormaPago ?? []).map((f) => linea(`${f.cantidad} x ${{ efectivo: 'Efectivo', tarjeta_credito: 'Tarjeta credito', tarjeta_debito: 'Tarjeta debito' }[f.forma]}`, money(f.totalC))),
+    ...(c.tarjetaC ? [centrar('Concilie tarjetas con el cierre de lote del terminal')] : []),
     separador,
     linea('Fondo de caja', money(c.fondoC)),
     linea('Efectivo esperado', money(c.esperadoC)),

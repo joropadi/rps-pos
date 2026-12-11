@@ -149,7 +149,7 @@ function FormParqueo({ p, accion, enviando, alTerminar, cancelar }: {
         {cancelar && <button type="button" className="btn" onClick={cancelar}>Cancelar</button>}
       </div>
       <p style={{ margin: 0, fontSize: 13, color: 'var(--mut)' }}>
-        Si cierra después de medianoche (por ejemplo 01:00), los vehículos que sigan dentro al cierre pagan la nocturnidad. El horario no cambia boletos ya emitidos.
+        Un parqueo nuevo empieza con las tarifas generales; puede darle tarifas propias en Tarifas. Si cierra después de medianoche (por ejemplo 01:00), los vehículos que sigan dentro al cierre pagan la nocturnidad. El horario no cambia boletos ya emitidos.
       </p>
     </form>
   );

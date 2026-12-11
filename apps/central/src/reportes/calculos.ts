@@ -51,7 +51,10 @@ export interface ResumenParqueo {
   porDia: { fecha: string; documentos: number; total: number }[];
   porTipo: { tipo: TipoVehiculo; nombre: string; documentos: number; total: number; porcentaje: number }[];
   porCajero: { cajero: string; documentos: number; total: number }[];
+  porFormaPago: { forma: string; nombre: string; documentos: number; total: number; porcentaje: number }[];
 }
+
+export const FORMAS_PAGO: Record<string, string> = { efectivo: 'Efectivo', tarjeta_credito: 'Tarjeta de crédito', tarjeta_debito: 'Tarjeta de débito' };
 
 export function resumen(filas: FilaReporte[], anteriores: FilaReporte[], parqueoId: string, desde: string, hasta: string): ResumenParqueo {
   const f = filas.filter((x) => x.parqueoId === parqueoId);
@@ -103,6 +106,11 @@ export function resumen(filas: FilaReporte[], anteriores: FilaReporte[], parqueo
     porCajero: [...cajeros.entries()]
       .map(([cajero, v]) => ({ cajero, documentos: v.documentos, total: r2(v.total) }))
       .sort((a, b) => b.total - a.total),
+    porFormaPago: Object.entries(FORMAS_PAGO).map(([forma, nombre]) => {
+      const t = f.filter((x) => (x.formaPago === 'tarjeta' ? 'tarjeta_credito' : x.formaPago || 'efectivo') === forma);
+      const tt = r2(t.reduce((a, x) => a + x.total, 0));
+      return { forma, nombre, documentos: t.length, total: tt, porcentaje: total ? Math.round((tt / total) * 1000) / 10 : 0 };
+    }),
   };
 }
 

@@ -9,7 +9,9 @@ export interface VentaParaCentral {
   salida: string;
   boletoPerdido: boolean;
   total: number;
-  formaPago: 'efectivo' | 'tarjeta' | 'transferencia';
+  formaPago: FormaPago;
+  /** Solo pagos con tarjeta: datos del voucher del terminal. */
+  tarjeta?: DatosTarjeta;
   cajero: string;
   dte?: { numeroControl: string; codigoGeneracion: string; sello: string | null; estado: 'sellado' | 'contingencia' };
 }
@@ -28,6 +30,15 @@ export interface ContingenciaTransmitida {
 /** La central o Hacienda no respondieron: la caja emite en contingencia. */
 export class SinConexion extends Error {}
 
+export type FormaPago = 'efectivo' | 'tarjeta_credito' | 'tarjeta_debito';
+
+/** Datos del voucher del terminal de tarjetas. Nunca el número completo de la tarjeta. */
+export interface DatosTarjeta {
+  marca: 'Visa' | 'Mastercard' | 'American Express' | 'Otra';
+  ultimos4: string;
+  autorizacion: string;
+}
+
 export interface TurnoParaCentral {
   id: string;
   cajero: string;
@@ -36,6 +47,9 @@ export interface TurnoParaCentral {
   fondo: number;
   documentos: number;
   totalVentas: number;
+  /** Desglose por forma de pago; el efectivo esperado solo cuenta el efectivo. */
+  totalEfectivo?: number;
+  totalTarjeta?: number;
   declarado: number;
   diferencia: number;
   contingenciaTraspasada: number;

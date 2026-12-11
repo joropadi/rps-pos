@@ -22,23 +22,27 @@ function hoyA(hora: string, diaSiguiente = false): string {
   return `${d}T${hora}:00-06:00`;
 }
 
-export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: TablaTarifas; versiones: VersionTarifa[]; parqueos: { id: string; nombre: string; horario: HorarioParqueo }[] }) {
+export function EditorTarifas({ parqueo, vigente, versiones, nombres }: {
+  parqueo: { id: string; nombre: string; horario: HorarioParqueo };
+  vigente: TablaTarifas;
+  versiones: VersionTarifa[];
+  nombres: Record<string, string>;
+}) {
   const [t, setT] = useState<TablaTarifas>(vigente);
+  const [alcance, setAlcance] = useState<'parqueo' | 'todos'>('parqueo');
   const [cuando, setCuando] = useState<'ahora' | 'programar'>('ahora');
   const [desde, setDesde] = useState('');
   const [r, setR] = useState<Resultado<unknown> | null>(null);
   const [pend, iniciar] = useTransition();
-  const [prueba, setPrueba] = useState({ tipo: 'liviano' as TipoVehiculo, entrada: '18:30', salida: '20:10', parqueo: parqueos[0]?.id ?? '', perdido: false });
+  const [prueba, setPrueba] = useState({ tipo: 'liviano' as TipoVehiculo, entrada: '18:30', salida: '20:10', perdido: false });
   const [calc, setCalc] = useState<Resultado<ResultadoCobro> | null>(null);
   const cambio = JSON.stringify([t.porTipo, t.boletoPerdido, t.nocturnidad, t.minutosGracia]) !== JSON.stringify([vigente.porTipo, vigente.boletoPerdido, vigente.nocturnidad, vigente.minutosGracia]);
 
   useEffect(() => {
-    const p = parqueos.find((x) => x.id === prueba.parqueo);
-    if (!p) return;
     const e = hoyA(prueba.entrada);
     const s = hoyA(prueba.salida, prueba.salida <= prueba.entrada);
-    void probarTarifa({ tabla: t, horario: p.horario, tipo: prueba.tipo, entrada: e, salida: s, boletoPerdido: prueba.perdido }).then(setCalc);
-  }, [t, prueba, parqueos]);
+    void probarTarifa({ tabla: t, horario: parqueo.horario, tipo: prueba.tipo, entrada: e, salida: s, boletoPerdido: prueba.perdido }).then(setCalc);
+  }, [t, prueba, parqueo.horario]);
 
   const num = (v: string) => Math.max(0, Math.round(Number(v) * 100) / 100);
   const setTipo = (k: TipoVehiculo, campo: 'diurna' | 'nocturna', v: string) => setT({ ...t, porTipo: { ...t.porTipo, [k]: { ...t.porTipo[k], [campo]: num(v) } } });
@@ -46,6 +50,7 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
   return (
     <>
       <div className="card" style={{ maxWidth: 820 }}>
+        <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>Tabla de {parqueo.nombre}</h3>
         <Mensaje r={r} />
         <div className="scroll">
           <table>
@@ -70,7 +75,13 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
           <label className="fld">Cambio a nocturna<input value={`${t.inicioNocturno}:00`} readOnly /></label>
         </div>
         <div className="row">
-          <label className="fld">Aplicar
+          <label className="fld">Aplicar a
+            <select value={alcance} onChange={(e) => setAlcance(e.target.value as 'parqueo' | 'todos')}>
+              <option value="parqueo">Solo {parqueo.nombre}</option>
+              <option value="todos">Todos los parqueos</option>
+            </select>
+          </label>
+          <label className="fld">Desde
             <select value={cuando} onChange={(e) => setCuando(e.target.value as 'ahora' | 'programar')}>
               <option value="ahora">Desde ahora</option>
               <option value="programar">Desde una fecha y hora</option>
@@ -82,7 +93,15 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
             disabled={pend || !cambio || (cuando === 'programar' && !desde)}
             onClick={() =>
               iniciar(async () => {
-                const x = await guardarTarifas({ porTipo: t.porTipo, boletoPerdido: t.boletoPerdido, nocturnidad: t.nocturnidad, minutosGracia: t.minutosGracia, desde: cuando === 'programar' ? `${desde}:00-06:00` : undefined });
+                const x = await guardarTarifas({
+                  porTipo: t.porTipo,
+                  boletoPerdido: t.boletoPerdido,
+                  nocturnidad: t.nocturnidad,
+                  minutosGracia: t.minutosGracia,
+                  desde: cuando === 'programar' ? `${desde}:00-06:00` : undefined,
+                  parqueoId: alcance === 'todos' ? null : parqueo.id,
+                  nombreParqueo: parqueo.nombre,
+                });
                 setR(x);
               })
             }
@@ -91,9 +110,10 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
           </button>
           {cambio ? <span style={{ fontSize: 14, color: 'var(--warn)', paddingBottom: 12 }}>Cambios sin guardar</span> : null}
         </div>
+        {alcance === 'todos' && <div className="alert">Esta tabla reemplazará, desde la fecha elegida, las tarifas de todos los parqueos, incluidas las propias de cada uno. Después puede volver a ajustar un parqueo en particular.</div>}
 
         <h3 style={{ margin: '22px 0 6px', fontSize: 15 }}>Probar el cálculo</h3>
-        <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--mut)' }}>Usa la tabla de arriba aunque no esté guardada, con el horario de cierre de cada parqueo.</p>
+        <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--mut)' }}>Usa la tabla de arriba aunque no esté guardada, con el horario de {parqueo.nombre}.</p>
         <div className="row">
           <label className="fld">Tipo
             <select value={prueba.tipo} onChange={(e) => setPrueba({ ...prueba, tipo: e.target.value as TipoVehiculo })}>
@@ -102,11 +122,6 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
           </label>
           <label className="fld">Entrada<input type="time" value={prueba.entrada} onChange={(e) => setPrueba({ ...prueba, entrada: e.target.value })} /></label>
           <label className="fld">Salida<input type="time" value={prueba.salida} onChange={(e) => setPrueba({ ...prueba, salida: e.target.value })} /></label>
-          <label className="fld">Parqueo
-            <select value={prueba.parqueo} onChange={(e) => setPrueba({ ...prueba, parqueo: e.target.value })}>
-              {parqueos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </select>
-          </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 44, fontSize: 14, cursor: 'pointer' }}>
             <input type="checkbox" checked={prueba.perdido} onChange={(e) => setPrueba({ ...prueba, perdido: e.target.checked })} style={{ width: 20, height: 20 }} />
             Boleto perdido
@@ -126,10 +141,10 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
       </div>
 
       <div className="card scroll" style={{ maxWidth: 820, marginTop: 16 }}>
-        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Historial de cambios</h3>
+        <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Historial de {parqueo.nombre}</h3>
         <table>
           <thead>
-            <tr><th>Vigente desde</th><th className="n">Moto</th><th className="n">Liviano</th><th className="n">Camión ≤5 t</th><th className="n">Camión ≥6 t</th><th className="n">Perdido</th><th className="n">Nocturnidad</th><th className="n">Gracia</th><th>Por</th></tr>
+            <tr><th>Vigente desde</th><th>Aplica a</th><th className="n">Moto</th><th className="n">Liviano</th><th className="n">Camión ≤5 t</th><th className="n">Camión ≥6 t</th><th className="n">Perdido</th><th className="n">Nocturnidad</th><th className="n">Gracia</th><th>Por</th></tr>
           </thead>
           <tbody>
             {versiones.map((v) => {
@@ -138,6 +153,7 @@ export function EditorTarifas({ vigente, versiones, parqueos }: { vigente: Tabla
               return (
                 <tr key={v.id}>
                   <td>{fechaHora(v.desde)} {futuro ? <span className="tag warn">Programada</span> : null}</td>
+                  <td>{v.parqueoId ? nombres[v.parqueoId] ?? v.parqueoId : 'Todos'}</td>
                   {(['moto', 'liviano', 'camion_pequeno', 'camion_grande'] as const).map((k) => (
                     <td key={k} className="n">{dinero(p[k].diurna)} / {dinero(p[k].nocturna)}</td>
                   ))}

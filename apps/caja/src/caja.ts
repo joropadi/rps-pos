@@ -14,7 +14,7 @@ import {
   tarifaVigente,
 } from '@rps/tarifas';
 import type { UsuarioCaja } from './usuarios';
-import { SinConexion, type ClienteCentral, type TurnoParaCentral, type VentaParaCentral } from './central';
+import { SinConexion, type ClienteCentral, type DatosTarjeta, type FormaPago, type TurnoParaCentral, type VentaParaCentral } from './central';
 import { siguienteCorrelativo, transaccion, type Db } from './db';
 import { anioLocal, isoLocal } from './tiempo';
 import { tiqueteBoleto, tiqueteCorte, tiqueteFactura, type Corte, type DatosEmisor, type Tiquete } from './tiquetes';
@@ -87,14 +87,20 @@ export interface VentaLocal {
   codigoGeneracion: string;
   sello: string | null;
   sincronizada: boolean;
+  formaPago: FormaPago;
+  tarjeta: DatosTarjeta | null;
 }
 
 const c = (usd: number) => Math.round(usd * 100);
+
+export const NOMBRE_FORMA_PAGO: Record<FormaPago, string> = { efectivo: 'Efectivo', tarjeta_credito: 'Tarjeta de crédito', tarjeta_debito: 'Tarjeta de débito' };
+const MARCAS: DatosTarjeta['marca'][] = ['Visa', 'Mastercard', 'American Express', 'Otra'];
 
 type FilaVenta = {
   id: string; boleto: string; placa: string; tipo: TipoVehiculo; entrada: string; salida: string; boleto_perdido: number;
   total_c: number; gravada_c: number; iva_c: number; lineas: string; turno_id: string; cajero: string;
   dte_estado: 'sellado' | 'contingencia'; numero_control: string; codigo_generacion: string; sello: string | null; sincronizada: number;
+  forma_pago: FormaPago | null; tarjeta: string | null;
 };
 
 const aVenta = (f: FilaVenta): VentaLocal => ({
@@ -102,11 +108,12 @@ const aVenta = (f: FilaVenta): VentaLocal => ({
   boletoPerdido: Boolean(f.boleto_perdido), totalC: f.total_c, gravadaC: f.gravada_c, ivaC: f.iva_c,
   lineas: JSON.parse(f.lineas) as LineaCobro[], turnoId: f.turno_id, cajero: f.cajero, dteEstado: f.dte_estado,
   numeroControl: f.numero_control, codigoGeneracion: f.codigo_generacion, sello: f.sello, sincronizada: Boolean(f.sincronizada),
+  formaPago: f.forma_pago ?? 'efectivo', tarjeta: f.tarjeta ? (JSON.parse(f.tarjeta) as DatosTarjeta) : null,
 });
 
 const paraCentral = (v: VentaLocal): VentaParaCentral => ({
   id: v.id, boleto: v.boleto, placa: v.placa, tipo: v.tipo, entrada: v.entrada, salida: v.salida,
-  boletoPerdido: v.boletoPerdido, total: v.totalC / 100, formaPago: 'efectivo', cajero: v.cajero,
+  boletoPerdido: v.boletoPerdido, total: v.totalC / 100, formaPago: v.formaPago, ...(v.tarjeta ? { tarjeta: v.tarjeta } : {}), cajero: v.cajero,
   dte: { numeroControl: v.numeroControl, codigoGeneracion: v.codigoGeneracion, sello: v.sello, estado: v.dteEstado },
 });
 
@@ -315,11 +322,30 @@ export class Caja {
    * Cobra el boleto y emite el DTE. Si la central o Hacienda no responden, emite
    * en contingencia y deja el documento en cola para transmitirlo después.
    */
-  async cobrar(numero: string, datos: { recibido: number; boletoPerdido?: boolean; salida?: string }): Promise<{ venta: VentaLocal; cambioC: number; tiquete: Tiquete }> {
+  /**
+   * Cobra un boleto en efectivo o con tarjeta. Con tarjeta, el cajero pasa la tarjeta en el terminal del banco
+   * y copia del voucher la marca, los últimos 4 dígitos y el número de autorización.
+   */
+  async cobrar(
+    numero: string,
+    datos: { recibido?: number; boletoPerdido?: boolean; salida?: string; formaPago?: FormaPago; tarjeta?: Partial<DatosTarjeta> },
+  ): Promise<{ venta: VentaLocal; cambioC: number; tiquete: Tiquete }> {
     const turno = this.exigirTurno();
     const { boleto, cobro, salida } = this.cotizar(numero, datos);
     const totalC = c(cobro.total);
-    const recibidoC = c(datos.recibido);
+    const formaPago: FormaPago = datos.formaPago ?? 'efectivo';
+    if (!(formaPago in NOMBRE_FORMA_PAGO)) throw new ErrorCaja('FORMA_PAGO', 'Forma de pago desconocida.');
+    let tarjeta: DatosTarjeta | null = null;
+    if (formaPago !== 'efectivo') {
+      const t = datos.tarjeta ?? {};
+      const ultimos4 = String(t.ultimos4 ?? '').trim();
+      const autorizacion = String(t.autorizacion ?? '').trim().toUpperCase();
+      if (!/^\d{4}$/.test(ultimos4)) throw new ErrorCaja('TARJETA_INVALIDA', 'Ingrese los últimos 4 dígitos de la tarjeta, como aparecen en el voucher.');
+      if (!/^[A-Z0-9]{4,12}$/.test(autorizacion)) throw new ErrorCaja('TARJETA_INVALIDA', 'Ingrese el número de autorización del voucher (4 a 12 letras o números).');
+      tarjeta = { marca: MARCAS.includes(t.marca as DatosTarjeta['marca']) ? (t.marca as DatosTarjeta['marca']) : 'Otra', ultimos4, autorizacion };
+    }
+    // Con tarjeta se cobra exacto: no hay efectivo recibido ni cambio.
+    const recibidoC = formaPago === 'efectivo' ? c(datos.recibido ?? 0) : totalC;
     if (recibidoC < totalC) throw new ErrorCaja('MONTO_INSUFICIENTE', `El efectivo recibido no cubre el total de $${cobro.total.toFixed(2)}.`);
     const { gravada, iva } = desglosarIva(cobro.total);
 
@@ -332,7 +358,8 @@ export class Caja {
       salida,
       boletoPerdido: Boolean(datos.boletoPerdido),
       total: cobro.total,
-      formaPago: 'efectivo',
+      formaPago,
+      ...(tarjeta ? { tarjeta } : {}),
       cajero: turno.cajero,
     };
 
@@ -373,29 +400,35 @@ export class Caja {
       codigoGeneracion: dte.codigoGeneracion,
       sello: dte.sello,
       sincronizada: dte.estado === 'sellado',
+      formaPago,
+      tarjeta,
     };
 
     transaccion(this.db, () => {
       this.db
         .prepare(
           `INSERT INTO ventas (id, boleto, placa, tipo, entrada, salida, boleto_perdido, total_c, gravada_c, iva_c, lineas, turno_id, cajero,
-             dte_estado, numero_control, codigo_generacion, sello, sincronizada, creada_en)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             dte_estado, numero_control, codigo_generacion, sello, sincronizada, creada_en, forma_pago, tarjeta)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           venta.id, venta.boleto, venta.placa, venta.tipo, venta.entrada, venta.salida, venta.boletoPerdido ? 1 : 0,
           venta.totalC, venta.gravadaC, venta.ivaC, JSON.stringify(venta.lineas), venta.turnoId, venta.cajero,
           venta.dteEstado, venta.numeroControl, venta.codigoGeneracion, venta.sello, venta.sincronizada ? 1 : 0, this.ahora(),
+          formaPago, tarjeta ? JSON.stringify(tarjeta) : null,
         );
       this.db.prepare("UPDATE boletos SET estado = 'cobrado' WHERE numero = ?").run(boleto.numero);
     });
     if (venta.boletoPerdido) this.bitacora(turno.cajero, `Recargo por boleto perdido en ${boleto.numero}`);
+    if (tarjeta) this.bitacora(turno.cajero, `Cobro con ${NOMBRE_FORMA_PAGO[formaPago].toLowerCase()} ${tarjeta.marca} ****${tarjeta.ultimos4}, autorización ${tarjeta.autorizacion}, ${boleto.numero}`);
     if (venta.dteEstado === 'contingencia') this.bitacora(turno.cajero, `DTE en contingencia ${venta.numeroControl}`);
 
     const tiquete = tiqueteFactura(this.emisor, {
       ...venta,
       contingencia: venta.dteEstado === 'contingencia',
       recibidoC,
+      formaPago,
+      tarjeta,
       urlConsulta: `${this.o.urlConsultaDte ?? 'https://admin.factura.gob.sv/consultaPublica'}?codGen=${venta.codigoGeneracion}`,
     });
     return { venta, cambioC: recibidoC - totalC, tiquete };
@@ -507,6 +540,8 @@ export class Caja {
         fondo: c.fondoC / 100,
         documentos: c.documentos,
         totalVentas: c.totalC / 100,
+        totalEfectivo: (c.efectivoC ?? c.totalC) / 100,
+        totalTarjeta: (c.tarjetaC ?? 0) / 100,
         declarado: (c.declaradoC ?? 0) / 100,
         diferencia: (c.diferenciaC ?? 0) / 100,
         contingenciaTraspasada: c.contingenciaPendiente,
@@ -557,6 +592,12 @@ export class Caja {
     const totalC = ventas.reduce((a, v) => a + v.totalC, 0);
     const { gravada, iva } = desglosarIva(totalC / 100);
     const fondoC = t.fondo_c as number;
+    const deForma = (f: FormaPago) => {
+      const vs = ventas.filter((v) => v.formaPago === f);
+      return { forma: f, cantidad: vs.length, totalC: vs.reduce((a, v) => a + v.totalC, 0) };
+    };
+    const porFormaPago = (['efectivo', 'tarjeta_credito', 'tarjeta_debito'] as const).map(deForma);
+    const efectivoC = porFormaPago[0]!.totalC;
     return {
       turnoId: t.id as string,
       cajero: t.cajero as string,
@@ -573,7 +614,11 @@ export class Caja {
       ivaC: c(iva),
       contingenciaPendiente: ventas.filter((v) => v.dteEstado === 'contingencia').length,
       fondoC,
-      esperadoC: fondoC + totalC,
+      porFormaPago,
+      efectivoC,
+      tarjetaC: totalC - efectivoC,
+      // Solo el efectivo queda en la gaveta; lo de tarjeta se concilia con el cierre de lote del terminal.
+      esperadoC: fondoC + efectivoC,
       declaradoC: (t.declarado_c as number | null) ?? null,
       diferenciaC: (t.diferencia_c as number | null) ?? null,
     };
@@ -613,9 +658,11 @@ export class Caja {
       hacienda: this.hacienda,
       ventasTurno: (() => {
         const t = this.turnoAbierto();
-        if (!t) return { documentos: 0, totalC: 0 };
-        const r = this.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(total_c), 0) AS t FROM ventas WHERE turno_id = ?').get(t.id) as { n: number; t: number };
-        return { documentos: r.n, totalC: r.t };
+        if (!t) return { documentos: 0, totalC: 0, efectivoC: 0, tarjetaC: 0 };
+        const r = this.db
+          .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total_c), 0) AS t, COALESCE(SUM(CASE WHEN forma_pago = 'efectivo' THEN total_c ELSE 0 END), 0) AS e FROM ventas WHERE turno_id = ?")
+          .get(t.id) as { n: number; t: number; e: number };
+        return { documentos: r.n, totalC: r.t, efectivoC: r.e, tarjetaC: r.t - r.e };
       })(),
       tarifas: this.tarifas(),
     };

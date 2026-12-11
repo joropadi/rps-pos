@@ -16,7 +16,15 @@ export const VentaSchema = z
     salida: isoConZona,
     boletoPerdido: z.boolean().default(false),
     total: dinero,
-    formaPago: z.enum(['efectivo', 'tarjeta', 'transferencia']).default('efectivo'),
+    formaPago: z.enum(['efectivo', 'tarjeta_credito', 'tarjeta_debito', 'tarjeta', 'transferencia']).default('efectivo'),
+    /** Voucher del terminal de tarjetas: nunca el número completo. */
+    tarjeta: z
+      .object({
+        marca: z.enum(['Visa', 'Mastercard', 'American Express', 'Otra']),
+        ultimos4: z.string().regex(/^\d{4}$/),
+        autorizacion: z.string().regex(/^[A-Z0-9]{4,12}$/),
+      })
+      .optional(),
     cajero: z.string().min(1).max(80),
     dte: z
       .object({
@@ -27,7 +35,11 @@ export const VentaSchema = z
       })
       .optional(),
   })
-  .refine((v) => Date.parse(v.salida) >= Date.parse(v.entrada), { message: 'La salida es anterior a la entrada', path: ['salida'] });
+  .refine((v) => Date.parse(v.salida) >= Date.parse(v.entrada), { message: 'La salida es anterior a la entrada', path: ['salida'] })
+  .refine((v) => !v.formaPago.startsWith('tarjeta_') || v.tarjeta, { message: 'Falta el voucher de la tarjeta', path: ['tarjeta'] });
+
+/** Código de forma de pago de Hacienda (CAT-017). */
+export const CODIGO_FORMA_PAGO: Record<string, string> = { efectivo: '01', tarjeta_debito: '02', tarjeta_credito: '03', tarjeta: '03', transferencia: '05' };
 
 export const LoteVentasSchema = z.object({
   ventas: z.array(VentaSchema).min(1).max(500),
