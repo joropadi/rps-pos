@@ -22,6 +22,16 @@ nav a.ext svg{opacity:.6}
 .pagos button{display:flex;gap:8px;align-items:center;min-height:48px;padding:0 16px;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
 .pagos button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
 .pagos button[aria-checked=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue) inset;color:var(--blue)}
+dialog.md{border:0;border-radius:14px;padding:0;max-width:min(520px,94vw);width:100%;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog.md::backdrop{background:rgba(10,15,40,.45)}
+dialog.md form{padding:22px 24px}dialog.md h2{margin:0 0 4px;font-size:20px}dialog.md .sub{margin-bottom:14px}
+dialog.md .fld{display:flex;flex-direction:column;margin-bottom:10px}dialog.md .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.auth{border:1px dashed var(--line);border-radius:10px;padding:12px;margin-top:6px}.auth b{display:block;font-size:13px;margin-bottom:6px}
+.arq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.arq label{display:flex;align-items:center;gap:8px;font-size:13.5px;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.arq input{width:64px;min-height:34px;border:1px solid var(--line);border-radius:6px;padding:0 6px;font:inherit;background:var(--bg);color:var(--ink)}
+.acc{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.acc .btn{min-height:38px;font-size:14px;padding:4px 12px}
+.est{font-size:12px;border-radius:10px;padding:1px 8px;background:color-mix(in oklab,var(--ink) 8%,transparent)}.est.bad{background:color-mix(in oklab,var(--bad) 18%,transparent);color:var(--bad)}.est.w{background:color-mix(in oklab,var(--warn) 22%,transparent)}
+.eq{width:100%;border-collapse:collapse;font-size:14px}.eq td{padding:4px 0}.eq td.n{text-align:right;font-variant-numeric:tabular-nums}.eq tr.t td{border-top:1px solid var(--line);font-weight:700;padding-top:6px}
 </style>
 </head><body class="locked">
 <header class="top" hidden id="topbar">
@@ -31,6 +41,7 @@ nav a.ext svg{opacity:.6}
  <button class="sw" id="mh" type="button"><i></i><span>Hacienda en línea</span></button>
  <button class="sw" id="theme" type="button" aria-label="Cambiar a modo oscuro"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path id="thIc" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg><span id="thTx">Oscuro</span></button>
  <span class="clock" id="clock"></span>
+ <button class="sw" id="miClave" type="button">Mi contraseña</button>
  <button class="sw" id="logout" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Salir</button>
 </header>
 <div class="demo" id="demoBar" hidden>Modo demo: el botón de Hacienda simula una caída para probar la contingencia y puede elegir la hora de salida al cobrar. Las impresiones se guardan en un archivo en lugar de la impresora.</div>
@@ -47,9 +58,20 @@ nav a.ext svg{opacity:.6}
   <div class="lg-err" id="lge" role="alert"></div>
   <button class="btn pri lg" type="submit">Entrar</button>
   <div class="demo-users" id="lgDemo" hidden><p>Usuarios de la demo · contraseña <b id="lgClave"></b> para todos</p><div id="lgl"></div></div>
+ </form>
+ <form class="lg-box" id="cvf" novalidate hidden>
+  <h1>Cambie su contraseña</h1><p class="sub" id="cvSub">Es su primer ingreso: elija una contraseña personal antes de operar.</p>
+  <label class="fld">Contraseña actual<input id="cva" type="password" autocomplete="current-password"></label>
+  <label class="fld">Contraseña nueva<input id="cvn" type="password" autocomplete="new-password"></label>
+  <label class="fld">Repita la contraseña nueva<input id="cvc" type="password" autocomplete="new-password"></label>
+  <p class="hint">Al menos 8 caracteres, con letras y números. No la comparta: con ella se registran sus cobros y autorizaciones.</p>
+  <div class="lg-err" id="cve" role="alert"></div>
+  <button class="btn pri lg" type="submit">Guardar contraseña</button>
+  <button class="btn" type="button" id="cvx" style="margin-top:8px;width:100%">Cancelar</button>
  </form></div>
 </div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog class="md" id="md"><form method="dialog" id="mdf"></form></dialog>
 
 <script>
 const $=s=>document.querySelector(s);
@@ -66,19 +88,23 @@ const TY=[['moto','Moto'],['liviano','V. liviano'],['camion_pequeno','Camión pe
 const TN=Object.fromEntries(TY);
 const VIC={moto:'<circle cx="9" cy="22" r="5"/><circle cx="37" cy="22" r="5"/><path d="M9 22l8-10h8l4 6h8"/><path d="M25 12l-2-4h-5"/>',liviano:'<path d="M3 20v-5l5-1 5-6h16l7 6 6 1v5"/><circle cx="12" cy="21" r="4"/><circle cx="34" cy="21" r="4"/><path d="M16 21h14"/>',camion_pequeno:'<path d="M2 21V7h24v14"/><path d="M26 11h10l6 6v4h-4"/><circle cx="10" cy="22" r="4"/><circle cx="34" cy="22" r="4"/><path d="M14 22h16"/>',camion_grande:'<path d="M1 21V5h29v16"/><path d="M30 10h8l6 6v5h-3"/><circle cx="8" cy="23" r="3.5"/><circle cx="17" cy="23" r="3.5"/><circle cx="38" cy="23" r="3.5"/><path d="M21 22h13"/>'};
 const vsvg=t=>`<svg viewBox="0 0 46 30" aria-hidden="true">${VIC[t]}</svg>`;
-const IC={apertura:'<path d="M4 10h16v9H4z"/><path d="M8 10V7a4 4 0 0 1 8 0"/>',entrada:'<path d="M3 12h11"/><path d="M10 8l4 4-4 4"/><path d="M15 4h5v16h-5"/>',salida:'<path d="M10 12h11"/><path d="M17 8l4 4-4 4"/><path d="M9 4H4v16h5"/>',cierre:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',bitacora:'<path d="M12 8v4l3 3"/><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',panel:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
-const FP=[['efectivo','Efectivo'],['tarjeta_credito','Tarjeta de crédito'],['tarjeta_debito','Tarjeta de débito']];
-const PAGO_IC={efectivo:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',tarjeta_credito:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',tarjeta_debito:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M15 15h3"/></svg>'};
+const IC={apertura:'<path d="M4 10h16v9H4z"/><path d="M8 10V7a4 4 0 0 1 8 0"/>',entrada:'<path d="M3 12h11"/><path d="M10 8l4 4-4 4"/><path d="M15 4h5v16h-5"/>',salida:'<path d="M10 12h11"/><path d="M17 8l4 4-4 4"/><path d="M9 4H4v16h5"/>',ventas:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',efectivo:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',cierre:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',bitacora:'<path d="M12 8v4l3 3"/><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',panel:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
+const FP=[['efectivo','Efectivo'],['tarjeta_credito','Tarjeta de crédito'],['tarjeta_debito','Tarjeta de débito'],['mixto','Efectivo y tarjeta']];
+const FPN=Object.fromEntries(FP);
+const PAGO_IC={efectivo:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',tarjeta_credito:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',tarjeta_debito:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M15 15h3"/></svg>',mixto:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="8" width="11" height="9" rx="1.5"/><rect x="11" y="5" width="11" height="9" rx="1.5"/></svg>'};
+const MOV={retiro:'Retiro parcial (sangría)',ingreso:'Ingreso de efectivo',egreso:'Egreso (gasto)',devolucion:'Devolución por anulación'};
 const CAM='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="7" width="15" height="11" rx="2"/><path d="M17 11l5-3v9l-5-3"/></svg>';
 const PAPER='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
 const waitTk=m=>`<div class="empty">${PAPER}${m}</div>`;
 const H=(t,s)=>`<h1>${t}</h1><p class="sub">${s}</p>`;
-function toast(m,k=''){const t=document.createElement('div');t.className='toast '+k;t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),4200)}
+const AUTORIZA=['Supervisor','Administrador'];
+function toast(m,k=''){const t=document.createElement('div');t.className='toast '+k;t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),4800)}
 
 async function api(m,ruta,body){
  const r=await fetch('/api'+ruta,{method:m,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));
- if(r.status===401&&ruta!=='/login'){sesion=null;mostrarLogin();throw new Error('Sesión vencida')}
+ if(r.status===401&&ruta!=='/login'&&ruta!=='/clave'){sesion=null;mostrarLogin();throw new Error('Sesión vencida')}
+ if(r.status===403&&j.codigo==='DEBE_CAMBIAR'){mostrarCambio(true);throw new Error(j.mensaje)}
  if(!r.ok)throw Object.assign(new Error(j.mensaje||'Error en la caja'),j);
  return j}
 
@@ -90,24 +116,60 @@ function ticketHtml(t){
  if(t.qrSvg){const q=`<span class="qr c">${t.qrSvg}</span>`;html=qrAt>=0?partes.map((l,i)=>i===qrAt?q:l).join('\n'):html+'\n'+q}
  return `<div class="slot"></div><div class="ticket print">${html}</div>`}
 
-let sesion=null,demo=null,E=null,autorizado=false,selNum=null;
+let sesion=null,demo=null,E=null,selNum=null;
+const puedeAutorizar=()=>sesion&&AUTORIZA.includes(sesion.rol);
+
+/* ---------- ventana de autorización y motivo ----------
+   Las operaciones sensibles piden el usuario y la contraseña personal de un supervisor o administrador
+   (no hay PIN compartido). Si quien está en la caja ya es supervisor o administrador, autoriza con su sesión. */
+function dialogo({titulo,sub='',motivo=null,autorizar=false,extra='',boton='Confirmar',peligro=false}){
+ return new Promise(res=>{
+  const d=$('#md'),f=$('#mdf');
+  f.innerHTML=`<h2>${esc(titulo)}</h2>${sub?`<p class="sub">${sub}</p>`:''}${extra}
+   ${motivo?`<label class="fld">${esc(motivo)}<textarea id="mdMot" rows="2" maxlength="300" required></textarea></label>`:''}
+   ${autorizar&&!puedeAutorizar()?`<div class="auth"><b>Autorización de supervisor o administrador</b><div class="row"><label class="fld" style="flex:1">Usuario<input id="mdU" autocomplete="off" autocapitalize="none" spellcheck="false"></label><label class="fld" style="flex:1">Contraseña<input id="mdP" type="password" autocomplete="off"></label></div></div>`:''}
+   ${autorizar&&puedeAutorizar()?`<p class="hint">Autoriza ${esc(sesion.nombre)} (${esc(sesion.rol.toLowerCase())}) con su sesión.</p>`:''}
+   <div class="lg-err" id="mdE" role="alert"></div>
+   <div class="acts"><button class="btn" value="cancel" type="button" id="mdX">Cancelar</button><button class="btn ${peligro?'dk':'pri'}" type="submit" id="mdOk">${esc(boton)}</button></div>`;
+  const cerrar=v=>{d.close();res(v)};
+  $('#mdX').onclick=()=>cerrar(null);
+  d.oncancel=e=>{e.preventDefault();cerrar(null)};
+  f.onsubmit=e=>{e.preventDefault();
+   const r={};
+   if(motivo){r.motivo=$('#mdMot').value.trim();if(r.motivo.length<5){$('#mdE').textContent='Escriba el motivo (al menos 5 caracteres).';return}}
+   if(autorizar&&!puedeAutorizar()){const u=$('#mdU').value.trim(),p=$('#mdP').value;if(!u||!p){$('#mdE').textContent='Ingrese el usuario y la contraseña del supervisor o administrador.';return}r.autorizacion={usuario:u,clave:p}}
+   f.querySelectorAll('[data-k]').forEach(i=>{r[i.dataset.k]=i.type==='checkbox'?i.checked:i.value});
+   cerrar(r)};
+  d.showModal();setTimeout(()=>(f.querySelector('textarea,input:not([type=checkbox])')||$('#mdOk')).focus())})}
 
 /* ---------- sesión ---------- */
 async function iniciar(){
  const s=await fetch('/api/sesion').then(r=>r.json());
  demo=s.demo;sesion=s.usuario;
  if(!sesion)return mostrarLogin();
+ if(sesion.debeCambiar)return mostrarCambio(true);
  await entrar()}
 function mostrarLogin(){
- $('#login').hidden=false;$('#topbar').hidden=true;$('#app').hidden=true;$('#demoBar').hidden=true;document.body.classList.add('locked');
+ $('#login').hidden=false;$('#lgf').hidden=false;$('#cvf').hidden=true;$('#topbar').hidden=true;$('#app').hidden=true;$('#demoBar').hidden=true;document.body.classList.add('locked');
  $('#lgDemo').hidden=!demo;
  if(demo){$('#lgClave').textContent=demo.clave||'la de la demo';$('#lgl').innerHTML=demo.usuarios.map(u=>`<button type="button" data-u="${esc(u.usuario)}">${esc(u.usuario)}<small>${esc(u.rol)}</small></button>`).join('')}
  setTimeout(()=>$('#lgu').focus())}
+function mostrarCambio(obligatorio){
+ $('#login').hidden=false;$('#lgf').hidden=true;$('#cvf').hidden=false;$('#topbar').hidden=true;$('#app').hidden=true;document.body.classList.add('locked');
+ $('#cvSub').textContent=obligatorio?'Es su primer ingreso o un administrador restableció su contraseña: elija una contraseña personal antes de operar.':'Cambie su contraseña personal.';
+ $('#cvx').textContent=obligatorio?'Salir':'Cancelar';$('#cvx').dataset.obl=obligatorio?'1':'';
+ ['#cva','#cvn','#cvc'].forEach(i=>$(i).value='');$('#cve').textContent='';setTimeout(()=>$('#cva').focus())}
 $('#lgl').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#lgu').value=b.dataset.u;$('#lgp').focus()}});
 $('#lgs').addEventListener('click',()=>{const p=$('#lgp');p.type=p.type==='password'?'text':'password';$('#lgs').textContent=p.type==='password'?'Mostrar':'Ocultar'});
 $('#lgf').addEventListener('submit',async e=>{e.preventDefault();$('#lge').textContent='';
- try{sesion=await api('POST','/login',{usuario:$('#lgu').value.trim(),clave:$('#lgp').value});$('#lgp').value='';await entrar()}
+ try{sesion=await api('POST','/login',{usuario:$('#lgu').value.trim(),clave:$('#lgp').value});$('#lgp').value='';if(sesion.debeCambiar)return mostrarCambio(true);await entrar()}
  catch(err){$('#lge').textContent=err.message}});
+$('#cvf').addEventListener('submit',async e=>{e.preventDefault();$('#cve').textContent='';
+ const n=$('#cvn').value;if(n!==$('#cvc').value){$('#cve').textContent='Las contraseñas nuevas no coinciden.';return}
+ try{await api('POST','/clave',{actual:$('#cva').value,nueva:n,confirmar:$('#cvc').value});sesion.debeCambiar=false;toast('Contraseña actualizada');await entrar()}
+ catch(err){$('#cve').textContent=err.message}});
+$('#cvx').addEventListener('click',async()=>{if($('#cvx').dataset.obl){await fetch('/api/logout',{method:'POST'});sesion=null;mostrarLogin()}else entrar()});
+$('#miClave').addEventListener('click',()=>mostrarCambio(false));
 $('#logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});sesion=null;location.hash='';mostrarLogin()});
 
 async function entrar(){
@@ -129,36 +191,49 @@ $('#mh').addEventListener('click',async()=>{if(!demo)return;
  await refrescar();go()});
 
 /* ---------- navegación ---------- */
-const NAV=[['apertura','Apertura de caja','F1'],['entrada','Boleto de entrada','F2'],['salida','Salida y cobro','F4'],['cierre','Cierre de caja','F8']];
-function nav(){const cur=location.hash.slice(1)||'apertura';const bd={salida:E.vehiculosDentro,cierre:E.colaContingencia};
- let h='<h4>Caja</h4>'+NAV.map(([id,n,k])=>`<a href="#${id}" class="${cur===id?'on':''}"${cur===id?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[id]}</svg>${n}${bd[id]?`<span class="bd${id!=='salida'?' w':''}">${bd[id]}</span>`:''}<kbd>${k}</kbd></a>`).join('');
- if(sesion.rol==='Administrador')h+=`<h4>Administración</h4><a href="#bitacora" class="${cur==='bitacora'?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.bitacora}</svg>Bitácora</a><a class="ext" href="http://${location.hostname}:3001" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.panel}</svg>Panel de reportes ↗</a>`;
+const NAV=[['apertura','Apertura de caja','F1'],['entrada','Boleto de entrada','F2'],['salida','Salida y cobro','F4'],['ventas','Ventas del turno','F6'],['efectivo','Movimientos de efectivo','F7'],['cierre','Cierre de caja','F8']];
+const TECLAS={F1:'apertura',F2:'entrada',F4:'salida',F6:'ventas',F7:'efectivo',F8:'cierre'};
+function nav(){const cur=location.hash.slice(1)||'apertura';const bd={salida:E.vehiculosDentro,cierre:E.colaContingencia,ventas:E.ventasTurno.documentos};
+ let h='<h4>Caja</h4>'+NAV.map(([id,n,k])=>`<a href="#${id}" class="${cur===id?'on':''}"${cur===id?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[id]}</svg>${n}${bd[id]?`<span class="bd${id==='cierre'?' w':''}">${bd[id]}</span>`:''}<kbd>${k}</kbd></a>`).join('');
+ if(puedeAutorizar())h+=`<h4>Supervisión</h4><a href="#bitacora" class="${cur==='bitacora'?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.bitacora}</svg>Bitácora</a><a class="ext" href="http://${location.hostname}:3001" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.panel}</svg>Panel de reportes ↗</a>`;
  $('#nav').innerHTML=h}
-document.addEventListener('keydown',e=>{const map={F1:'apertura',F2:'entrada',F4:'salida',F8:'cierre'};if(sesion&&map[e.key]){e.preventDefault();location.hash=map[e.key]}});
+document.addEventListener('keydown',e=>{if(sesion&&TECLAS[e.key]&&!$('#md').open){e.preventDefault();location.hash=TECLAS[e.key]}});
 window.addEventListener('hashchange',()=>{if(sesion)refrescar().then(go)});
 function go(){const id=location.hash.slice(1);const v=V[id]?id:(E.turno?'entrada':'apertura');if(id!==v)history.replaceState(null,'','#'+v);nav();$('#main').innerHTML='';V[v]();$('#main').focus?.()}
 
+const turnoAjeno=()=>E.turno&&E.turno.usuario&&E.turno.usuario!==sesion.usuario&&!puedeAutorizar();
+function avisos(){let h='';
+ if(E.contingencia){const r=E.contingencia.restantes,crit=r<=24;
+  h+=`<div class="alert ${crit?'bad':''}">${E.colaContingencia} DTE en contingencia desde ${fdt(E.contingencia.desde)}. Hacienda da 72 horas para transmitirlos: ${r>0?`quedan <b>${r} h</b>`:'<b>el plazo venció</b>'}. ${crit?'Avise al supervisor y revise la conexión.':''}</div>`}
+ if(turnoAjeno())h+=`<div class="alert bad">El turno abierto es de ${esc(E.turno.cajero)}. Solo ${esc(E.turno.cajero)} o un supervisor puede operarlo. Si ya se retiró, un supervisor debe cerrarlo aquí o desde el panel.</div>`;
+ if(E.eventoHoy)h+=`<div class="alert">Hoy aplica la tarifa especial <b>${esc(E.eventoHoy)}</b> a los vehículos que entran en su horario.</div>`;
+ return h}
 function cajaTop(cur){const t=E.turno,q=E.colaContingencia,ok=haciendaOk();
  const stp=[['apertura','Apertura','F1'],['entrada','Entrada','F2'],['salida','Salida y cobro','F4'],['cierre','Cierre','F8']];
  return `<div class="steps">${stp.map(([id,n,k],i)=>`<a href="#${id}" class="${id===cur?'on':''}${(i===0&&t)?' done':''}"><i>${i===0&&t?'✓':i+1}</i>${n} <kbd>${k}</kbd></a>`).join('')}</div>`+
- (t?`<div class="shift"><div><span>Cajero</span><b>${esc(t.cajero)}</b></div><div><span>Turno desde</span><b>${fh(t.abiertoEn)}</b></div><div><span>Cobros del turno</span><b>${E.ventasTurno.documentos}</b></div><div><span>Vendido</span><b>${c2(E.ventasTurno.totalC)}</b></div><div><span>Efectivo en caja</span><b>${c2(E.ventasTurno.efectivoC+t.fondoC)}</b>${E.ventasTurno.tarjetaC?`<span>Tarjeta ${c2(E.ventasTurno.tarjetaC)}</span>`:''}</div><div><span>Vehículos dentro</span><b${E.capacidad&&E.vehiculosDentro>=E.capacidad?' style="color:var(--bad)"':''}>${E.vehiculosDentro}${E.capacidad?` <small style="font-weight:400;font-size:14px">de ${E.capacidad}</small>`:''}</b>${E.capacidad&&E.vehiculosDentro>=E.capacidad?'<span style="color:var(--bad)">Lleno</span>':''}</div><div><span>Hacienda</span><b><i class="dot${ok?'':' off'}"></i>${ok?'En línea':'Sin respuesta'}</b>${q?`<span style="color:var(--bad)">${q} en cola</span>`:''}</div></div>`:'')}
+ (t?`<div class="shift"><div><span>Cajero</span><b>${esc(t.cajero)}</b></div><div><span>Turno desde</span><b>${fh(t.abiertoEn)}</b></div><div><span>Cobros del turno</span><b>${E.ventasTurno.documentos}</b></div><div><span>Vendido</span><b>${c2(E.ventasTurno.totalC)}</b></div><div><span>Efectivo en caja</span><b>${c2(E.ventasTurno.enCajaC)}</b>${E.ventasTurno.tarjetaC?`<span>Tarjeta ${c2(E.ventasTurno.tarjetaC)}</span>`:''}</div><div><span>Vehículos dentro</span><b${E.capacidad&&E.vehiculosDentro>=E.capacidad?' style="color:var(--bad)"':''}>${E.vehiculosDentro}${E.capacidad?` <small style="font-weight:400;font-size:14px">de ${E.capacidad}</small>`:''}</b>${E.capacidad&&E.vehiculosDentro>=E.capacidad?'<span style="color:var(--bad)">Lleno</span>':''}</div><div><span>Hacienda</span><b><i class="dot${ok?'':' off'}"></i>${ok?'En línea':'Sin respuesta'}</b>${q?`<span style="color:var(--bad)">${q} en cola</span>`:''}</div></div>`:'')+avisos()}
 const needOpen=()=>E.turno?'':`<div class="alert">La caja de ${esc(E.parqueo.nombre)} no está abierta. <a href="#apertura">Abrir caja</a> para registrar operaciones.</div>`;
 function actualizarShift(cur){const sb=document.querySelector('.shift');const t=document.createElement('div');t.innerHTML=cajaTop(cur);const nuevo=t.querySelector('.shift');if(sb&&nuevo)sb.replaceWith(nuevo);else if(sb)sb.remove()}
+const mostrarTk=(r,cap)=>{$('#tk').innerHTML=ticketHtml(r.tiquete)+`<p class="tkcap">${r.impreso?'Impreso':'No se pudo imprimir'}${cap?' · '+cap:''}</p>`};
 
 const V={};
 /* ---------- apertura ---------- */
-V.apertura=()=>{const t=E.turno,p=E.parqueo;
+V.apertura=()=>{const t=E.turno,p=E.parqueo,sug=E.fondoSugeridoC;
  $('#main').innerHTML=H('Apertura de caja',`${esc(p.nombre)} · punto de venta ${esc(p.establecimiento)}${esc(p.puntoVenta)}`)+cajaTop('apertura')+(t?
  `<div class="alert ok">Caja abierta por ${esc(t.cajero)} a las ${fh(t.abiertoEn)} con fondo de ${c2(t.fondoC)}.</div><a class="btn dk" href="#entrada" style="display:inline-flex;align-items:center;text-decoration:none">Ir a boleto de entrada</a>`:
- `<div class="card" style="max-width:520px"><div class="row"><label class="fld">Cajero<input value="${esc(sesion.nombre)}" readonly></label><label class="fld">Fondo de caja (US$)<input id="fondo" type="number" min="0" step="0.01" value="25.00"></label></div><button class="btn pri" id="abrir">Abrir caja</button></div>`);
- $('#abrir')?.addEventListener('click',async()=>{try{await api('POST','/turno/abrir',{fondo:Math.round((+$('#fondo').value||0)*100)/100});toast(`Caja abierta en ${p.nombre}`);await refrescar();location.hash='entrada'}catch(e){toast(e.message,'w')}})};
+ `<div class="card" style="max-width:560px">${sug!==null?`<div class="alert">El turno anterior dejó un fondo de <b>${c2(sug)}</b> para este turno. Cuéntelo antes de abrir.</div>`:''}<div class="row"><label class="fld">Cajero<input value="${esc(sesion.nombre)}" readonly></label><label class="fld">Fondo recibido (US$)<input id="fondo" type="number" min="0" step="0.01" value="${((sug??2500)/100).toFixed(2)}"></label></div>
+  <label class="fld" id="motF" hidden>Motivo de la diferencia con el fondo que dejó el turno anterior<textarea id="motFondo" rows="2" maxlength="300"></textarea></label>
+  <button class="btn pri" id="abrir">Abrir caja</button></div>`);
+ const chk=()=>{if(sug===null)return;const d=Math.round((+$('#fondo').value||0)*100)!==sug;$('#motF').hidden=!d};
+ $('#fondo')?.addEventListener('input',chk);
+ $('#abrir')?.addEventListener('click',async()=>{try{await api('POST','/turno/abrir',{fondo:Math.round((+$('#fondo').value||0)*100)/100,motivoFondo:$('#motFondo').value.trim()||undefined});toast(`Caja abierta en ${p.nombre}`);await refrescar();location.hash='entrada'}catch(e){toast(e.message,'w');if(e.codigo==='FONDO_DIFERENTE'){$('#motF').hidden=false;$('#motFondo').focus()}}})};
 
 /* ---------- entrada ---------- */
 V.entrada=async()=>{const tf=E.tarifas;
  $('#main').innerHTML=H('Boleto de entrada',`${esc(E.parqueo.nombre)} · funciona sin internet`)+cajaTop('entrada')+needOpen()+`<div class="grid2"><div class="card">
  <div class="lbl" style="margin-top:0">Placa</div><div class="row" style="align-items:center;gap:16px"><label class="plate"><small>EL SALVADOR</small><input id="pl" maxlength="9" autocomplete="off" placeholder="P123456" aria-label="Placa"><em>CENTRO AMÉRICA</em></label><button class="btn" id="cam">${CAM}${demo?'Simular lectura de cámara':'Leer cámara de entrada'}</button></div>
  <div id="msg"></div><div class="lbl">Tipo de vehículo · tarifa por hora o fracción</div><div class="vt" id="tys">${TY.map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="false">${vsvg(k)}<b>${n}</b><small>${money(tf.porTipo[k].diurna)} diurna · ${money(tf.porTipo[k].nocturna)} nocturna</small></button>`).join('')}</div>
- <div style="margin-top:18px"><button class="btn pri lg" id="emit" ${E.turno?'':'disabled'}>Generar e imprimir boleto <kbd>Enter</kbd></button></div>
+ <div style="margin-top:18px"><button class="btn pri lg" id="emit" ${E.turno&&!turnoAjeno()?'':'disabled'}>Generar e imprimir boleto <kbd>Enter</kbd></button></div>
  <div class="lbl">Últimas entradas · <span id="nDentro">${E.vehiculosDentro}</span> vehículos dentro</div><div class="inside" id="ins"></div>
  </div><div id="tk">${waitTk('El boleto se imprime aquí')}</div></div>`;
  setTimeout(()=>$('#pl')?.focus());
@@ -185,15 +260,12 @@ V.entrada=async()=>{const tf=E.tarifas;
   try{const b=await api('POST','/boletos',{placa:pl,tipo:ty,...extra});
    $('#tk').innerHTML=ticketHtml(b.tiquete)+`<p class="tkcap">${b.impreso?'Impreso en':'No se pudo imprimir en'} la impresora térmica · QR firmado del boleto</p><div style="text-align:center;margin-top:10px"><button class="btn dk" id="toCob" type="button">Cobrar este boleto en Salida</button></div>`;
    $('#toCob').addEventListener('click',()=>{selNum=b.boleto.numero;location.hash='salida'});
-   $('#pl').value='';setT(null);$('#msg').innerHTML='';toast(`Boleto ${b.boleto.numero} impreso · placa ${b.boleto.placa}`,b.impreso?'':'w');
+   $('#pl').value='';setT(null);$('#msg').innerHTML=b.abonado?`<div class="alert ok">Abonado de ${esc(b.abonado)}: a la salida no paga.</div>`:'';toast(`Boleto ${b.boleto.numero} impreso · placa ${b.boleto.placa}`,b.impreso?'':'w');
    await refrescar();actualizarShift('entrada');ultimas();$('#pl').focus()}
   catch(e){
    if(e.codigo==='PARQUEO_LLENO'){
-    $('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`+(sesion.rol==='Administrador'
-     ?`<button class="btn dk" id="forzar" type="button">Autorizar esta entrada (administrador)</button>`
-     :`<div class="pin"><label class="fld">PIN del administrador para autorizar la entrada<input id="pinLleno" type="password" inputmode="numeric" autocomplete="off" style="width:200px"></label><button class="btn dk" id="forzar" type="button">Autorizar entrada</button></div>`);
-    $('#forzar').addEventListener('click',()=>emitir(pl,{autorizar:true,pinAdmin:$('#pinLleno')?.value}));
-    setTimeout(()=>$('#pinLleno')?.focus());return}
+    $('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div><button class="btn dk" id="forzar" type="button">Autorizar esta entrada</button>`;
+    $('#forzar').addEventListener('click',async()=>{const r=await dialogo({titulo:'Entrada con el parqueo lleno',sub:`Placa ${esc(pl)}. Quien autoriza confirma que hay espacio físico.`,autorizar:true,boton:'Autorizar entrada'});if(r)emitir(pl,{autorizar:true,autorizacion:r.autorizacion})});return}
    $('#msg').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`}}};
 
 /* ---------- salida y cobro ---------- */
@@ -209,6 +281,7 @@ V.salida=async()=>{const ok=haciendaOk();
   const L=dentro.slice().sort((x,y)=>y.entrada.localeCompare(x.entrada)).filter(v=>(!q||q.split('.').length>2||v.numero.toUpperCase().includes(q))&&(!b||v.placa.includes(b)));
   $('#lst').innerHTML=L.length?L.slice(0,10).map(v=>`<tr class="click${v.numero===selNum?' sel':''}" data-n="${esc(v.numero)}" tabindex="0"><td>${esc(v.numero)}</td><td>${esc(v.placa)}</td><td>${TN[v.tipo]}</td><td class="n">${fh(v.entrada)}</td><td class="n">${tiempo(v.entrada)}</td></tr>`).join(''):`<tr><td colspan="5" class="empty">Sin coincidencias. Si el cliente perdió el boleto, busque por placa.</td></tr>`};
  list();
+ const recargar=async()=>{await refrescar();dentro=await api('GET','/dentro');list();actualizarShift('salida')};
  const first=async e=>{if(e.key!=='Enter')return;const q=$('#q').value.trim();
   if(e.target.id==='q'&&q.split('.').length>2){try{const r=await api('POST','/qr',{qr:q});$('#q').value=r.numero;list();sel(r.numero)}catch(err){toast(err.message,'w')}return}
   const tr=$('#lst tr[data-n]');if(tr)sel(tr.dataset.n)};
@@ -220,79 +293,178 @@ V.salida=async()=>{const ok=haciendaOk();
  $('#lst').addEventListener('click',e=>{const tr=e.target.closest('tr[data-n]');if(tr)sel(tr.dataset.n)});
  $('#lst').addEventListener('keydown',e=>{const tr=e.target.closest('tr[data-n]');if(tr&&e.key==='Enter')sel(tr.dataset.n)});
  if(selNum&&dentro.some(v=>v.numero===selNum))sel(selNum);
+
+ /* Acciones sobre el boleto: reimprimir, corregir, anular (emitido por error) o depurar (no está en el parqueo). */
+ async function accionBoleto(v,acc){
+  try{
+   if(acc==='reimprimir'){const r=await api('POST',`/boletos/${encodeURIComponent(v.numero)}/reimprimir`);mostrarTk(r,'reimpresión del boleto');toast('Boleto reimpreso');return}
+   if(acc==='corregir'){
+    const r=await dialogo({titulo:`Corregir boleto ${v.numero}`,sub:'Use esto si la placa o el tipo quedaron mal. El boleto se reimprime con la corrección.',motivo:'Motivo de la corrección',autorizar:true,boton:'Guardar corrección',
+     extra:`<div class="row"><label class="fld" style="flex:1">Placa<input data-k="placa" value="${esc(v.placa)}" maxlength="9" style="text-transform:uppercase"></label><label class="fld" style="flex:1">Tipo<select data-k="tipo">${TY.map(([k,n])=>`<option value="${k}"${k===v.tipo?' selected':''}>${n}</option>`).join('')}</select></label></div>`});
+    if(!r)return;const x=await api('POST',`/boletos/${encodeURIComponent(v.numero)}/corregir`,r);mostrarTk(x,'boleto corregido');toast(`Boleto ${v.numero} corregido`);await recargar();sel(v.numero);return}
+   const anular=acc==='anular';
+   const r=await dialogo({titulo:`${anular?'Anular':'Depurar'} boleto ${v.numero}`,sub:anular?'Para un boleto emitido por error (el vehículo no entró o se duplicó). No genera cobro.':'Para un boleto de un vehículo que ya no está en el parqueo (salió sin pasar por caja o no aparece en el inventario). Queda en el reporte de control.',motivo:anular?'Motivo de la anulación':'Motivo de la depuración',autorizar:true,boton:anular?'Anular boleto':'Depurar boleto',peligro:true});
+   if(!r)return;await api('POST',`/boletos/${encodeURIComponent(v.numero)}/${anular?'anular':'depurar'}`,r);
+   toast(`Boleto ${v.numero} ${anular?'anulado':'depurado'}`);selNum=null;$('#cob').innerHTML='';await recargar()}
+  catch(e){toast(e.message,'w')}}
+
  async function sel(num,cam){const v=dentro.find(x=>x.numero===num);if(!v)return;selNum=num;
   document.querySelectorAll('#lst tr').forEach(t=>t.classList.toggle('sel',t.dataset.n===num));
-  let lost=false,sal=null,rec=null,fp='efectivo',tj={marca:'Visa',ultimos4:'',autorizacion:''};
-  const draw=async()=>{let c;try{c=await api('GET',`/cotizar/${encodeURIComponent(v.numero)}?perdido=${lost?1:0}${sal?'&salida='+encodeURIComponent(new Date(sal).toISOString()):''}`)}catch(e){$('#cob').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;return}
-   const tf=c.cobro,ok=haciendaOk();
+  let lost=false,sal=null,rec=null,fp='efectivo',tj={marca:'Visa',ultimos4:'',autorizacion:''},mt=null,desc='',motC='',doc='01',cli='';
+  const draw=async()=>{let c;
+   const q=new URLSearchParams({perdido:lost?'1':'0'});if(sal)q.set('salida',new Date(sal).toISOString());if(desc==='cortesia')q.set('cortesia','1');else if(desc)q.set('convenio',desc);
+   try{c=await api('GET',`/cotizar/${encodeURIComponent(v.numero)}?${q}`)}catch(e){$('#cob').innerHTML=`<div class="alert bad">${esc(e.message)}</div>`;return}
+   const tf=c.cobro,ok=haciendaOk(),cero=tf.total===0;
+   if(cero)fp='efectivo';
+   const efect=fp==='mixto'?Math.max(0,Math.round((tf.total-(mt??0))*100)/100):tf.total;
    $('#cob').innerHTML=`<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">${cam?`<div class="alert ok">Cámara de salida: placa ${esc(v.placa)} encontrada con boleto ${esc(v.numero)}. Escanee el QR para confirmar.</div>`:''}
+   ${c.abonado?`<div class="alert ok">Abonado de <b>${esc(c.abonado.cliente)}</b> (vigente hasta ${esc(c.abonado.hasta)}): no paga en caja; se factura en la mensualidad.</div>`:''}
+   ${c.evento?`<div class="alert">Tarifa especial: <b>${esc(c.evento)}</b>.</div>`:''}
    <div class="veh">${vsvg(v.tipo)}<span class="mini">${esc(v.placa)}</span><div><b>${TN[v.tipo]}</b><br>Boleto ${esc(v.numero)} · entrada ${fh(v.entrada)} · ${tf.horasCobradas} h cobradas</div></div>
+   <div class="acc"><button class="btn" data-ac="reimprimir" type="button">Reimprimir boleto</button><button class="btn" data-ac="corregir" type="button">Corregir placa o tipo</button><button class="btn" data-ac="anular" type="button">Anular boleto</button><button class="btn" data-ac="depurar" type="button">Depurar boleto</button></div>
    <div class="row">${demo?`<label class="fld">Hora de salida (demo)<input id="hs" type="datetime-local" value="${localInput(c.salida)}"></label>`:`<label class="fld">Hora de salida<input value="${fdt(c.salida)}" readonly></label>`}<label style="display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px;cursor:pointer"><input type="checkbox" id="lost" ${lost?'checked':''} style="width:20px;height:20px">Recargo por pérdida de boleto</label></div>
+   ${c.abonado?'':`<div class="row"><label class="fld" style="flex:1">Convenio o cortesía<select id="desc"><option value="">Sin descuento</option>${E.convenios.map(x=>`<option value="${esc(x.id)}"${desc===x.id?' selected':''}>${esc(x.nombre)}</option>`).join('')}<option value="cortesia"${desc==='cortesia'?' selected':''}>Cortesía (requiere autorización)</option></select></label>
+    <label class="fld" style="flex:1">Documento<select id="doc"><option value="01">Factura (consumidor final)</option><option value="03"${doc==='03'?' selected':''}${E.clientes.length?'':' disabled'}>Crédito fiscal (cliente con NRC)</option></select></label></div>
+    ${desc==='cortesia'?`<label class="fld">Motivo de la cortesía<input id="motC" maxlength="200" value="${esc(motC)}"></label>`:''}
+    ${doc==='03'?`<label class="fld">Cliente<select id="cli"><option value="">Seleccione…</option>${E.clientes.map(x=>`<option value="${esc(x.id)}"${cli===x.id?' selected':''}>${esc(x.nombre)} · NRC ${esc(x.nrc)}</option>`).join('')}</select></label>`:''}`}
    <table class="brk">${tf.lineas.map(l=>`<tr><td>${esc(l.concepto)}${l.cantidad>1?` × ${l.cantidad}`:''}</td><td class="n">${money(l.total)}</td></tr>`).join('')}</table>
-   <div class="due"><div class="big"><span>Total a cobrar</span><b>${money(tf.total)}</b></div><div><span>${fp==='efectivo'?'Cambio':'Sin cambio'}</span><b id="cam2">$0.00</b></div></div>
-   <div class="pagos" role="radiogroup" aria-label="Forma de pago">${FP.map(([k,n])=>`<button type="button" role="radio" data-fp="${k}" aria-checked="${fp===k}">${PAGO_IC[k]}${n}</button>`).join('')}</div>
-   ${fp==='efectivo'
-    ?`<div class="cashq"><label class="fld">Efectivo recibido<input id="rec" type="number" step="0.01" min="0" value="${(rec??tf.total).toFixed(2)}"></label>${[['Exacto',tf.total],['$1',1],['$5',5],['$10',10],['$20',20]].map(([l,x])=>`<button type="button" data-v="${x}">${l}</button>`).join('')}</div>`
-    :`<p class="hint" style="margin:0 0 8px">Pase la tarjeta en el terminal del banco por <b>${money(tf.total)}</b> y copie los datos del voucher aprobado. No escriba el número completo de la tarjeta.</p>
+   <div class="due"><div class="big"><span>Total a cobrar</span><b>${money(tf.total)}</b></div><div><span>${fp==='efectivo'||fp==='mixto'?'Cambio':'Sin cambio'}</span><b id="cam2">$0.00</b></div></div>
+   ${cero?'<p class="hint">Cobro en cero: se imprime un comprobante de salida sin DTE.</p>':`<div class="pagos" role="radiogroup" aria-label="Forma de pago">${FP.map(([k,n])=>`<button type="button" role="radio" data-fp="${k}" aria-checked="${fp===k}">${PAGO_IC[k]}${n}</button>`).join('')}</div>
+   ${fp==='mixto'?`<div class="row"><label class="fld">Parte con tarjeta (US$)<input id="mt" type="number" step="0.01" min="0.01" max="${tf.total}" value="${mt??''}"></label><label class="fld">Parte en efectivo<input id="mte" value="${money(efect)}" readonly></label></div>`:''}
+   ${fp==='efectivo'||fp==='mixto'?`<div class="cashq"><label class="fld">Efectivo recibido<input id="rec" type="number" step="0.01" min="0" value="${(rec??efect).toFixed(2)}"></label>${[['Exacto',efect],['$1',1],['$5',5],['$10',10],['$20',20]].map(([l,x])=>`<button type="button" data-v="${x}">${l}</button>`).join('')}</div>`:''}
+   ${fp!=='efectivo'?`<p class="hint" style="margin:0 0 8px">Pase la tarjeta en el terminal del banco por <b>${fp==='mixto'?(mt?money(mt):'la parte con tarjeta'):money(tf.total)}</b> y copie los datos del voucher aprobado. No escriba el número completo de la tarjeta.</p>
      <div class="row"><label class="fld">Marca<select id="tjm">${['Visa','Mastercard','American Express','Otra'].map(m=>`<option${tj.marca===m?' selected':''}>${m}</option>`).join('')}</select></label>
      <label class="fld">Últimos 4 dígitos<input id="tj4" inputmode="numeric" maxlength="4" pattern="\\d{4}" autocomplete="off" value="${esc(tj.ultimos4)}" style="width:130px"></label>
-     <label class="fld">Número de autorización<input id="tja" maxlength="12" autocomplete="off" value="${esc(tj.autorizacion)}" style="width:180px;text-transform:uppercase"></label></div>`}
-   <button class="btn pri lg" id="cob1" ${E.turno?'':'disabled'}>Cobrar ${money(tf.total)}${fp==='efectivo'?'':' con tarjeta'} y emitir ${ok?'DTE':'DTE en contingencia'}</button>`;
+     <label class="fld">Número de autorización<input id="tja" maxlength="12" autocomplete="off" value="${esc(tj.autorizacion)}" style="width:180px;text-transform:uppercase"></label></div>`:''}`}
+   <button class="btn pri lg" id="cob1" ${E.turno&&!turnoAjeno()?'':'disabled'}>${cero?'Registrar salida sin cobro':`Cobrar ${money(tf.total)}${fp==='efectivo'?'':fp==='mixto'?' (efectivo y tarjeta)':' con tarjeta'} y emitir ${doc==='03'?'crédito fiscal':'factura'}${ok?'':' en contingencia'}`}</button>`;
    const chg=()=>{
-    if(fp==='efectivo'){rec=+$('#rec').value||0;const d=Math.round((rec-tf.total)*100)/100;$('#cam2').textContent=d>=0?money(d):'Falta '+money(-d);$('#cob1').disabled=!E.turno||d<0}
-    else{tj={marca:$('#tjm').value,ultimos4:$('#tj4').value.replace(/\D/g,''),autorizacion:$('#tja').value.trim().toUpperCase()};$('#cam2').textContent='$0.00';$('#cob1').disabled=!E.turno||!/^\d{4}$/.test(tj.ultimos4)||!/^[A-Z0-9]{4,12}$/.test(tj.autorizacion)}};
+    if(cero){$('#cob1').disabled=!E.turno||turnoAjeno()||(desc==='cortesia'&&motC.trim().length<5);return}
+    let okP=true;
+    if(fp==='mixto'){mt=+$('#mt').value||0;const ef=Math.round((tf.total-mt)*100)/100;$('#mte').value=money(Math.max(0,ef));okP=mt>0&&mt<tf.total}
+    const ef=fp==='mixto'?Math.round((tf.total-(mt||0))*100)/100:tf.total;
+    if(fp==='efectivo'||fp==='mixto'){rec=+$('#rec').value||0;const d=Math.round((rec-ef)*100)/100;$('#cam2').textContent=d>=0?money(d):'Falta '+money(-d);okP=okP&&d>=0}else $('#cam2').textContent='$0.00';
+    if(fp!=='efectivo'){tj={marca:$('#tjm').value,ultimos4:$('#tj4').value.replace(/\D/g,''),autorizacion:$('#tja').value.trim().toUpperCase()};okP=okP&&/^\d{4}$/.test(tj.ultimos4)&&/^[A-Z0-9]{4,12}$/.test(tj.autorizacion)}
+    if(desc==='cortesia')okP=okP&&motC.trim().length>=5;
+    if(doc==='03')okP=okP&&!!cli;
+    $('#cob1').disabled=!E.turno||turnoAjeno()||!okP};
    chg();
-   $('#rec')?.addEventListener('input',chg);['#tjm','#tj4','#tja'].forEach(id=>$(id)?.addEventListener('input',chg));
+   ['#rec','#tjm','#tj4','#tja','#mt'].forEach(id=>$(id)?.addEventListener('input',chg));
+   $('#motC')?.addEventListener('input',e=>{motC=e.target.value;chg()});
+   $('#cli')?.addEventListener('change',e=>{cli=e.target.value;chg()});
+   $('#desc')?.addEventListener('change',e=>{desc=e.target.value;rec=null;draw()});
+   $('#doc')?.addEventListener('change',e=>{doc=e.target.value;draw()});
    document.querySelector('.cashq')?.addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('#rec').value=(+b.dataset.v).toFixed(2);chg()}});
-   document.querySelector('.pagos').addEventListener('click',e=>{const b=e.target.closest('button[data-fp]');if(b&&b.dataset.fp!==fp){fp=b.dataset.fp;draw().then(()=>(fp==='efectivo'?$('#rec'):$('#tj4'))?.focus())}});
+   document.querySelector('.pagos')?.addEventListener('click',e=>{const b=e.target.closest('button[data-fp]');if(b&&b.dataset.fp!==fp){fp=b.dataset.fp;rec=null;draw().then(()=>(fp==='mixto'?$('#mt'):fp==='efectivo'?$('#rec'):$('#tj4'))?.focus())}});
+   $('#cob .acc').addEventListener('click',e=>{const b=e.target.closest('button[data-ac]');if(b)accionBoleto(v,b.dataset.ac)});
    $('#lost').addEventListener('change',e=>{lost=e.target.checked;draw()});
    $('#hs')?.addEventListener('change',e=>{const t=Date.parse(e.target.value);if(t>Date.parse(v.entrada)){sal=t;draw()}});
-   $('#cob1').addEventListener('click',()=>cobrar(v,c,lost,sal,rec,fp,tj))};
+   $('#cob1').addEventListener('click',()=>cobrar(v,{lost,sal,rec,fp,tj,mt,desc,motC,doc,cli}))};
   await draw()}
- async function cobrar(v,c,lost,sal,rec,fp,tj){$('#cob1').disabled=true;
-  try{const r=await api('POST',`/cobrar/${encodeURIComponent(v.numero)}`,{recibido:rec,boletoPerdido:lost,salida:sal?new Date(sal).toISOString():undefined,formaPago:fp,tarjeta:fp==='efectivo'?undefined:tj});
-   const cont=r.venta.dteEstado==='contingencia';
-   $('#tk').innerHTML=ticketHtml(r.tiquete)+`<p class="tkcap">${r.impreso?'Impreso':'No se pudo imprimir'} · representación gráfica propia de RPS · precios con IVA incluido</p>`;
+ async function cobrar(v,o){
+  let autorizacion;
+  if(o.desc==='cortesia'){const r=await dialogo({titulo:'Autorizar cortesía',sub:`Boleto ${esc(v.numero)} · ${esc(v.placa)}. Motivo: ${esc(o.motC)}`,autorizar:true,boton:'Autorizar cortesía'});if(!r)return;autorizacion=r.autorizacion}
+  $('#cob1').disabled=true;
+  try{const r=await api('POST',`/cobrar/${encodeURIComponent(v.numero)}`,{recibido:o.rec,boletoPerdido:o.lost,salida:o.sal?new Date(o.sal).toISOString():undefined,formaPago:o.fp,tarjeta:o.fp==='efectivo'?undefined:o.tj,montoTarjeta:o.fp==='mixto'?o.mt:undefined,
+    convenioId:o.desc&&o.desc!=='cortesia'?o.desc:undefined,cortesia:o.desc==='cortesia',motivoCortesia:o.motC,autorizacion,autorizar:o.desc==='cortesia'&&puedeAutorizar(),tipoDte:o.doc,clienteId:o.doc==='03'?o.cli:undefined});
+   const vt=r.venta,cont=vt.dteEstado==='contingencia',sin=vt.dteEstado==='sin_dte';
+   mostrarTk(r,sin?'comprobante interno sin DTE':'representación gráfica propia de RPS · precios con IVA incluido');
    await refrescar();selNum=null;dentro=await api('GET','/dentro');list();actualizarShift('salida');
-   toast(cont?`DTE en contingencia · ${c2(r.venta.totalC)} · ${E.colaContingencia} en cola`:`Cobrado ${c2(r.venta.totalC)} · DTE sellado`,cont?'w':'');
-   $('#cob').innerHTML=`<div class="alert ${cont?'':'ok'}">${cont?`Sin respuesta de Hacienda: DTE emitido en contingencia y en cola (${E.colaContingencia} pendientes). Debe transmitirse antes del cierre.`:'DTE emitido y sellado por Hacienda.'} ${r.venta.formaPago==='efectivo'?`Cambio entregado: <b>${c2(r.cambioC)}</b>.`:`Pagado con ${r.venta.formaPago==='tarjeta_credito'?'tarjeta de crédito':'tarjeta de débito'} ${esc(r.venta.tarjeta.marca)} ****${esc(r.venta.tarjeta.ultimos4)}, autorización ${esc(r.venta.tarjeta.autorizacion)}.`} Este cobro ya suma en <a href="#cierre">Cierre de caja</a>.</div>`}
+   toast(sin?'Salida registrada sin cobro':cont?`DTE en contingencia · ${c2(vt.totalC)} · ${E.colaContingencia} en cola`:`Cobrado ${c2(vt.totalC)} · DTE sellado`,cont?'w':'');
+   const pago=vt.formaPago==='efectivo'?`Cambio entregado: <b>${c2(r.cambioC)}</b>.`:vt.formaPago==='mixto'?`Tarjeta ${esc(vt.tarjeta.marca)} ****${esc(vt.tarjeta.ultimos4)} por ${c2(vt.montoTarjetaC)} y efectivo ${c2(vt.totalC-vt.montoTarjetaC)}; cambio <b>${c2(r.cambioC)}</b>.`:`Pagado con ${FPN[vt.formaPago].toLowerCase()} ${esc(vt.tarjeta.marca)} ****${esc(vt.tarjeta.ultimos4)}, autorización ${esc(vt.tarjeta.autorizacion)}.`;
+   $('#cob').innerHTML=`<div class="alert ${cont?'':'ok'}">${sin?'Comprobante de salida impreso (sin DTE).':cont?`Sin respuesta de Hacienda: DTE emitido en contingencia y en cola (${E.colaContingencia} pendientes). Debe transmitirse antes del cierre.`:`${vt.tipoDte==='03'?'Crédito fiscal':'Factura'} emitida y sellada por Hacienda.`} ${sin?'':pago} Este cobro ya suma en <a href="#cierre">Cierre de caja</a>; si hubo un error, anúlelo en <a href="#ventas">Ventas del turno</a>.</div>`}
   catch(e){toast(e.message,'w');$('#cob1').disabled=false}}};
+
+/* ---------- ventas del turno: reimprimir y anular ---------- */
+V.ventas=async()=>{
+ $('#main').innerHTML=H('Ventas del turno',`${esc(E.parqueo.nombre)} · reimpresión y anulación de documentos`)+cajaTop('salida')+needOpen()+`<div class="grid2"><div class="card scroll"><table><thead><tr><th>Hora</th><th>Boleto</th><th>Placa</th><th>Documento</th><th>Pago</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody id="vl"></tbody></table></div><div id="tk">${waitTk('Seleccione Reimprimir para ver el documento')}</div></div>`;
+ const L=await api('GET','/ventas');
+ const doc=v=>v.dteEstado==='sin_dte'?'Comprobante sin DTE':(v.tipoDte==='03'?'Crédito fiscal':'Factura')+`<br><small style="font-family:'Overpass Mono',monospace">${esc(v.numeroControl.slice(-8))}</small>`;
+ const est=v=>v.anulada?'<span class="est bad">Anulada</span>':v.dteEstado==='contingencia'?'<span class="est w">Contingencia</span>':v.dteEstado==='sin_dte'?'<span class="est">Sin DTE</span>':'<span class="est">Sellada</span>';
+ $('#vl').innerHTML=L.length?L.map(v=>`<tr><td>${fh(v.creadaEn||v.salida)}</td><td>${esc(v.boleto)}</td><td>${esc(v.placa)}</td><td>${doc(v)}</td><td>${FPN[v.formaPago]}${v.descuento?`<br><small>${esc(v.descuento.nombre)}</small>`:''}</td><td class="n">${c2(v.totalC)}</td><td>${est(v)}</td><td style="white-space:nowrap"><button class="btn" data-r="${esc(v.id)}" type="button">Reimprimir</button> ${v.anulada?'':`<button class="btn" data-a="${esc(v.id)}" type="button"${turnoAjeno()?' disabled':''}>Anular</button>`}</td></tr>`).join(''):'<tr><td colspan="8" class="empty">Aún no hay cobros en este turno.</td></tr>';
+ $('#vl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  try{
+   if(b.dataset.r){const r=await api('POST',`/ventas/${b.dataset.r}/reimprimir`);mostrarTk(r,'reimpresión');return}
+   const v=L.find(x=>x.id===b.dataset.a),ef=v.totalC-v.montoTarjetaC;
+   if(v.dteEstado==='contingencia'){toast('El DTE sigue en contingencia: transmítalo a Hacienda y luego anúlelo.','w');return}
+   const r=await dialogo({titulo:`Anular ${v.dteEstado==='sin_dte'?'comprobante':v.tipoDte==='03'?'crédito fiscal':'factura'} del boleto ${v.boleto}`,
+    sub:`${c2(v.totalC)} · ${esc(v.placa)}. ${v.dteEstado==='sin_dte'?'':'Se invalida el DTE ante Hacienda.'} El boleto vuelve a quedar dentro para cobrarlo correctamente si hace falta.`,
+    extra:ef>0?`<label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" data-k="devolucion" checked style="width:20px;height:20px">Devolver ${c2(ef)} en efectivo al cliente (sale de la gaveta)</label>`:'',
+    motivo:'Motivo de la anulación',autorizar:true,boton:'Anular documento',peligro:true});
+   if(!r)return;
+   const x=await api('POST',`/ventas/${v.id}/anular`,r);mostrarTk(x,'comprobante de anulación');
+   toast(`Documento anulado${x.devolucionC?` · devolución ${c2(x.devolucionC)}`:''}`);
+   if(v.montoTarjetaC)toast(`Revierta ${c2(v.montoTarjetaC)} de la tarjeta en el terminal del banco`,'w');
+   await refrescar();V.ventas()}
+  catch(err){toast(err.message,'w')}})};
+
+/* ---------- movimientos de efectivo ---------- */
+V.efectivo=async()=>{
+ $('#main').innerHTML=H('Movimientos de efectivo',`${esc(E.parqueo.nombre)} · retiros parciales, ingresos y egresos con comprobante`)+cajaTop('cierre')+needOpen()+`<div class="grid2"><div class="card">
+  <div class="row"><label class="fld">Tipo<select id="mvT"><option value="retiro">Retiro parcial (sangría)</option><option value="ingreso">Ingreso de efectivo (cambio, fondo adicional)</option><option value="egreso">Egreso (gasto pagado de caja)</option></select></label><label class="fld">Monto (US$)<input id="mvM" type="number" step="0.01" min="0.01"></label></div>
+  <label class="fld">Concepto<input id="mvC" maxlength="300" placeholder="Ej.: retiro para depósito de las 12:00, compra de rollo térmico…"></label>
+  <p class="hint" id="mvH">Retiros y egresos necesitan autorización de un supervisor o administrador. Se imprime un comprobante para firmar.</p>
+  <button class="btn pri" id="mvOk" ${E.turno&&!turnoAjeno()?'':'disabled'}>Registrar e imprimir comprobante</button>
+  <div class="lbl">Movimientos del turno · efectivo en caja ahora: <b>${c2(E.ventasTurno.enCajaC)}</b></div>
+  <div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Concepto</th><th>Autorizó</th><th class="n">Monto</th></tr></thead><tbody id="mvL"></tbody></table></div>
+ </div><div id="tk">${waitTk('El comprobante se imprime aquí')}</div></div>`;
+ const pintar=async()=>{const L=await api('GET','/movimientos');$('#mvL').innerHTML=L.length?L.map(m=>`<tr><td>${fh(m.momento)}</td><td>${MOV[m.tipo]}</td><td>${esc(m.concepto)}</td><td>${esc(m.autorizadoPor||'—')}</td><td class="n">${m.tipo==='ingreso'?'':'-'}${c2(m.montoC)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">Sin movimientos en este turno.</td></tr>'};pintar();
+ $('#mvOk').addEventListener('click',async()=>{const tipo=$('#mvT').value,monto=+$('#mvM').value,concepto=$('#mvC').value.trim();
+  if(!(monto>0)){toast('Ingrese el monto','w');return}if(concepto.length<5){toast('Escriba el concepto (al menos 5 caracteres)','w');return}
+  let extra={};
+  if(tipo!=='ingreso'){const r=await dialogo({titulo:`${MOV[tipo]} de ${money(monto)}`,sub:esc(concepto),autorizar:true,boton:'Autorizar'});if(!r)return;extra={autorizacion:r.autorizacion,autorizar:puedeAutorizar()}}
+  try{const r=await api('POST','/movimientos',{tipo,monto,concepto,...extra});mostrarTk(r,'comprobante para firmar');toast(`${MOV[tipo]} registrado`);$('#mvM').value='';$('#mvC').value='';await refrescar();actualizarShift('cierre');pintar()}
+  catch(e){toast(e.message,'w')}})};
 
 /* ---------- cierre ---------- */
 V.cierre=async()=>{const t=E.turno;
  if(!t){$('#main').innerHTML=H('Cierre de caja',esc(E.parqueo.nombre))+cajaTop('cierre')+needOpen();return}
- const k=await api('GET','/corte'),q=k.contingenciaPendiente,ok=haciendaOk(),adm=sesion.rol==='Administrador';
+ const k=await api('GET','/corte'),q=k.contingenciaPendiente,ok=haciendaOk(),D=E.denominaciones;
+ const arq={};
  $('#main').innerHTML=H('Cierre de caja',`${esc(E.parqueo.nombre)} · turno de ${esc(t.cajero)} desde las ${fh(t.abiertoEn)}`)+cajaTop('cierre')+`<div class="grid2"><div class="card">
- ${q?`<div class="alert ${ok?'':'bad'}">${q} DTE en cola de contingencia. ${ok?'Hacienda responde: transmita la cola para poder cerrar.':'Hacienda no responde: el cierre requiere autorización del administrador y la cola pasa al siguiente turno.'}</div>
- <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${E.simulacionCaida?'':'<button class="btn dk" id="tx">Transmitir cola a Hacienda</button>'}${!autorizado?(adm?'<button class="btn" id="auth">Autorizar cierre (administrador)</button>':''):''}</div>
- ${!autorizado&&!adm?`<div class="pin"><label class="fld">PIN del administrador para autorizar el cierre<input id="pin" type="password" inputmode="numeric" autocomplete="off" style="width:200px"></label><button class="btn" id="authPin">Autorizar</button></div>`:''}
- ${autorizado?'<div class="alert ok">Cierre autorizado: la cola pasa al siguiente turno.</div>':''}`:''}
- <div class="scroll"><table><thead><tr><th>Tipo de vehículo</th><th class="n">Cantidad</th><th class="n">Total</th></tr></thead><tbody>${TY.map(([kk,n])=>{const b=k.porTipo.find(x=>x.tipo===kk)||{cantidad:0,totalC:0};return `<tr><td>${n}</td><td class="n">${b.cantidad}</td><td class="n">${c2(b.totalC)}</td></tr>`}).join('')}<tr><td>Boletos perdidos (incluidos)</td><td class="n">${k.boletosPerdidos}</td><td class="n"></td></tr><tr><td><b>Total ventas</b></td><td class="n"><b>${k.documentos}</b></td><td class="n"><b>${c2(k.totalC)}</b></td></tr></tbody></table></div>
- <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Forma de pago</th><th class="n">Cobros</th><th class="n">Total</th></tr></thead><tbody>${(k.porFormaPago||[]).map(f=>`<tr><td>${{efectivo:'Efectivo',tarjeta_credito:'Tarjeta de crédito',tarjeta_debito:'Tarjeta de débito'}[f.forma]}</td><td class="n">${f.cantidad}</td><td class="n">${c2(f.totalC)}</td></tr>`).join('')}</tbody></table></div>
- ${k.tarjetaC?`<p class="hint" style="margin:8px 0 0">Las ventas con tarjeta (${c2(k.tarjetaC)}) no están en la gaveta: concílielas con el cierre de lote del terminal del banco.</p>`:''}
- <div class="row" style="margin-top:14px"><label class="fld">Fondo de caja<input value="${c2(k.fondoC)}" readonly></label><label class="fld">Efectivo esperado (fondo + efectivo)<input value="${c2(k.esperadoC)}" readonly></label><label class="fld">Efectivo declarado<input id="dec" type="number" step="0.01" value="${(k.esperadoC/100).toFixed(2)}"></label><span id="dif" style="font-size:14px;padding-bottom:10px"></span></div>
- <button class="btn pri" id="cerrar" ${q&&!autorizado?'disabled':''}>Cerrar caja e imprimir corte</button></div><div id="tk">${waitTk(k.documentos?'El corte se imprime al cerrar':'Aún no hay cobros en este turno. Registre salidas en “Salida y cobro”.')}</div></div>`;
- const dif=()=>{const d=Math.round((+$('#dec').value||0)*100)-k.esperadoC;$('#dif').innerHTML=`Diferencia: <b style="color:${d===0?'var(--ok)':'var(--bad)'}">${c2(d)}</b>`};dif();$('#dec').addEventListener('input',dif);
- let pinOk='';
+ ${q?`<div class="alert ${ok?'':'bad'}">${q} DTE en cola de contingencia. ${ok?'Hacienda responde: transmita la cola antes de cerrar.':'Hacienda no responde: el cierre requiere autorización de un supervisor o administrador y la cola pasa al siguiente turno.'}</div>
+ ${E.simulacionCaida?'':'<div style="margin-bottom:12px"><button class="btn dk" id="tx">Transmitir cola a Hacienda</button></div>'}`:''}
+ <div class="scroll"><table><thead><tr><th>Tipo de vehículo</th><th class="n">Cantidad</th><th class="n">Total</th></tr></thead><tbody>${TY.map(([kk,n])=>{const b=k.porTipo.find(x=>x.tipo===kk)||{cantidad:0,totalC:0};return `<tr><td>${n}</td><td class="n">${b.cantidad}</td><td class="n">${c2(b.totalC)}</td></tr>`}).join('')}<tr><td>Boletos perdidos (incluidos)</td><td class="n">${k.boletosPerdidos}</td><td class="n"></td></tr><tr><td><b>Total ventas</b></td><td class="n"><b>${k.documentos}</b></td><td class="n"><b>${c2(k.totalC)}</b></td></tr>${k.anuladas?.cantidad?`<tr><td>Ventas anuladas (no suman)</td><td class="n">${k.anuladas.cantidad}</td><td class="n">${c2(k.anuladas.totalC)}</td></tr>`:''}${k.descuentos?.cantidad?`<tr><td>Convenios, cortesías y abonados</td><td class="n">${k.descuentos.cantidad}</td><td class="n">-${c2(k.descuentos.totalC)}</td></tr>`:''}</tbody></table></div>
+ <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Forma de pago</th><th class="n">Cobros</th><th class="n">Total</th></tr></thead><tbody>${(k.porFormaPago||[]).map(f=>`<tr><td>${FPN[f.forma]}</td><td class="n">${f.cantidad}</td><td class="n">${c2(f.totalC)}</td></tr>`).join('')}</tbody></table></div>
+ ${k.tarjetaC?`<p class="hint" style="margin:8px 0 0">Lo cobrado con tarjeta (${c2(k.tarjetaC)}) no está en la gaveta: concílielo con el cierre de lote del terminal del banco.</p>`:''}
+ <div class="lbl">Efectivo esperado en la gaveta</div>
+ <table class="eq"><tr><td>Fondo de caja</td><td class="n">${c2(k.fondoC)}</td></tr><tr><td>+ Efectivo de ventas</td><td class="n">${c2(k.efectivoC)}</td></tr>
+  ${k.ingresosC?`<tr><td>+ Ingresos</td><td class="n">${c2(k.ingresosC)}</td></tr>`:''}${k.egresosC?`<tr><td>− Egresos</td><td class="n">${c2(k.egresosC)}</td></tr>`:''}${k.retirosC?`<tr><td>− Retiros parciales</td><td class="n">${c2(k.retirosC)}</td></tr>`:''}${k.devolucionesC?`<tr><td>− Devoluciones por anulación</td><td class="n">${c2(k.devolucionesC)}</td></tr>`:''}
+  ${(()=>{const an=k.esperadoC-k.fondoC-k.efectivoC-(k.ingresosC||0)+(k.egresosC||0)+(k.retirosC||0)+(k.devolucionesC||0);return an?`<tr><td>+ Efectivo de ventas anuladas</td><td class="n">${c2(an)}</td></tr>`:''})()}
+  <tr class="t"><td>Efectivo esperado</td><td class="n">${c2(k.esperadoC)}</td></tr></table>
+ <div class="lbl">Arqueo por denominación</div>
+ <div class="arq">${D.map(d=>`<label>${esc(d.nombre)}<input type="number" min="0" step="1" inputmode="numeric" data-d="${d.clave}" value=""></label>`).join('')}</div>
+ <div class="row" style="margin-top:12px"><label class="fld">Efectivo contado<input id="dec" readonly value="$0.00"></label><label class="fld">Fondo que queda para el siguiente turno<input id="fq" type="number" step="0.01" min="0" value="${(k.fondoC/100).toFixed(2)}"></label><label class="fld">Efectivo a depositar<input id="dep" readonly></label></div>
+ <div id="dif" style="font-size:15px;margin:4px 0 8px"></div>
+ <label class="fld" id="jf" hidden>Justificación de la diferencia (obligatoria)<textarea id="just" rows="2" maxlength="500"></textarea></label>
+ <button class="btn pri" id="cerrar" ${turnoAjeno()?'disabled':''}>Cerrar caja e imprimir corte</button></div><div id="tk">${waitTk(k.documentos?'El corte se imprime al cerrar':'Aún no hay cobros en este turno. Registre salidas en “Salida y cobro”.')}</div></div>`;
+ let declarado=0;
+ const calc=()=>{declarado=0;document.querySelectorAll('.arq input').forEach(i=>{const n=Math.max(0,Math.floor(+i.value||0));if(n)arq[i.dataset.d]=n;else delete arq[i.dataset.d];declarado+=n*D.find(d=>d.clave===i.dataset.d).centavos});
+  $('#dec').value=c2(declarado);const fq=Math.round((+$('#fq').value||0)*100);$('#dep').value=c2(Math.max(0,declarado-fq));
+  const d=declarado-k.esperadoC;$('#dif').innerHTML=`Diferencia: <b style="color:${d===0?'var(--ok)':'var(--bad)'}">${c2(d)}</b>${d>0?' (sobrante)':d<0?' (faltante)':''}`;$('#jf').hidden=d===0};
+ calc();document.querySelector('.arq').addEventListener('input',calc);$('#fq').addEventListener('input',calc);
  $('#tx')?.addEventListener('click',async()=>{try{const r=await api('POST','/contingencia/transmitir');toast(r.selladas?`${r.selladas} DTE transmitidos y sellados`:'Hacienda no respondió; la cola sigue pendiente',r.selladas?'':'w');await refrescar();go()}catch(e){toast(e.message,'w')}});
- $('#auth')?.addEventListener('click',()=>{autorizado=true;go()});
- $('#authPin')?.addEventListener('click',()=>{pinOk=$('#pin').value;if(!pinOk){toast('Ingrese el PIN','w');return}autorizado=true;window.__pin=pinOk;go()});
- $('#cerrar').addEventListener('click',async()=>{$('#cerrar').disabled=true;
-  try{const r=await api('POST','/turno/cerrar',{declarado:+$('#dec').value||0,autorizar:autorizado&&adm,pinAdmin:autorizado&&!adm?window.__pin:undefined});
-   autorizado=false;window.__pin='';
-   $('#tk').innerHTML=ticketHtml(r.tiquete)+`<p class="tkcap">Corte de caja ${r.impreso?'impreso':'no impreso'} · base respaldada</p>`;
+ $('#cerrar').addEventListener('click',async()=>{
+  const d=declarado-k.esperadoC,just=$('#just').value.trim();
+  if(d!==0&&just.length<5){toast('Justifique la diferencia antes de cerrar','w');$('#just').focus();return}
+  if(!Object.keys(arq).length&&!confirm('No registró el arqueo: se declarará $0.00 en efectivo. ¿Continuar?'))return;
+  const fq=+$('#fq').value||0;if(Math.round(fq*100)>declarado){toast('El fondo que queda no puede ser mayor que el efectivo contado','w');return}
+  let extra={};
+  if(q){const r=await dialogo({titulo:'Autorizar cierre con DTE en cola',sub:`${q} DTE en contingencia pasan al siguiente turno.`,autorizar:true,boton:'Autorizar cierre'});if(!r)return;extra={autorizacion:r.autorizacion,autorizar:puedeAutorizar()}}
+  $('#cerrar').disabled=true;
+  try{const r=await api('POST','/turno/cerrar',{arqueo:arq,fondoQueda:fq,justificacion:just||undefined,...extra});
+   mostrarTk(r,'corte de caja · base respaldada');
    toast('Caja cerrada · corte impreso');await refrescar();actualizarShift('cierre');
-   document.querySelector('.grid2 .card').innerHTML=`<div class="alert ok">Turno cerrado. Diferencia: <b>${c2(r.corte.diferenciaC??0)}</b>.</div><a class="btn dk" href="#apertura" style="display:inline-flex;text-decoration:none">Abrir un nuevo turno</a>`}
-  catch(e){toast(e.message,'w');if(e.codigo==='PIN_INVALIDO'){autorizado=false;window.__pin='';go()}else $('#cerrar').disabled=false}})};
+   document.querySelector('.grid2 .card').innerHTML=`<div class="alert ok">Turno cerrado. Diferencia: <b>${c2(r.corte.diferenciaC??0)}</b>. Fondo para el siguiente turno: <b>${c2(r.corte.fondoQuedaC??0)}</b>. Efectivo a depositar: <b>${c2((r.corte.declaradoC??0)-(r.corte.fondoQuedaC??0))}</b>.${r.corte.diferenciaC?' El supervisor revisará la diferencia en el panel.':''}</div><a class="btn dk" href="#apertura" style="display:inline-flex;text-decoration:none">Abrir un nuevo turno</a>`}
+  catch(e){toast(e.message,'w');$('#cerrar').disabled=false}})};
 
-/* ---------- bitácora (administrador) ---------- */
-V.bitacora=async()=>{if(sesion.rol!=='Administrador'){location.hash='entrada';return}
+/* ---------- bitácora (supervisor y administrador) ---------- */
+V.bitacora=async()=>{if(!puedeAutorizar()){location.hash='entrada';return}
  const L=await api('GET','/bitacora');
  $('#main').innerHTML=H('Bitácora','Últimos 100 eventos de esta caja')+`<div class="card scroll"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th></tr></thead><tbody>${L.map(x=>`<tr><td>${fdt(x.momento)}</td><td>${esc(x.usuario)}</td><td>${esc(x.accion)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Sin eventos</td></tr>'}</tbody></table></div>`};
 
 /* ---------- reloj y tema ---------- */
 const tick=()=>{const d=new Date();$('#clock').textContent=`${DOW[d.getDay()]} ${fd(d)} ${fh(d)}`};tick();setInterval(tick,1000);
-setInterval(()=>{if(sesion&&document.visibilityState==='visible')refrescar().catch(()=>{})},30000);
+setInterval(()=>{if(sesion&&!sesion.debeCambiar&&document.visibilityState==='visible'&&!$('#md').open)refrescar().catch(()=>{})},30000);
 {const R=document.documentElement,MOON='M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',SUN='M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z';
  const apply=m=>{R.dataset.mode=m;$('#thIc').setAttribute('d',m==='dark'?SUN:MOON);$('#thTx').textContent=m==='dark'?'Claro':'Oscuro';$('#theme').setAttribute('aria-label',m==='dark'?'Cambiar a modo claro':'Cambiar a modo oscuro')};
  let m='light';try{m=localStorage.getItem('rps-mode')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}apply(m);

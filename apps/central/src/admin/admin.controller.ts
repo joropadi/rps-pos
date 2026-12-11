@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { calcularCobro, tarifaVigente, type TablaTarifas } from '@rps/tarifas';
 import { AdminGuard, UsuarioPanel } from '../comun/auth';
 import { fechaLocal } from '../comun/fechas';
+import { ClaveNueva } from '../comun/claves';
 import { ZodPipe } from '../comun/zod.pipe';
 import { PARQUEOS } from '../config';
 import { EstadoCajasRepository } from '../ventas/estado-cajas';
@@ -10,6 +11,7 @@ import { BitacoraRepository, ROLES, TarifasRepository, UsuariosRepository } from
 import { ErrorParqueo, ParqueosRepository } from './parqueos';
 
 const Clave = z.string().min(4, 'La contraseña debe tener al menos 4 caracteres').max(100);
+
 const ParqueoId = z.string().refine((p) => p in PARQUEOS, 'Parqueo desconocido');
 
 const LoginSchema = z.object({ usuario: z.string().trim().min(1).max(60), clave: z.string().min(1).max(100) });
@@ -27,6 +29,7 @@ const UsuarioCambioSchema = z.object({
   parqueos: z.array(ParqueoId).max(100).nullable().optional(),
   activo: z.boolean().optional(),
   clave: Clave.optional(),
+  desbloquear: z.boolean().optional(),
 });
 
 const Monto = z.number().min(0).max(1000);
@@ -98,11 +101,29 @@ export class AdminController {
   async login(@Body(new ZodPipe(LoginSchema)) b: z.infer<typeof LoginSchema>) {
     const r = await this.usuarios.verificar(b.usuario, b.clave);
     if (!r.usuario) {
-      await this.log(b.usuario, r.motivo === 'baja' ? 'Intento de ingreso de usuario dado de baja' : 'Intento de ingreso fallido');
-      throw new UnauthorizedException(r.motivo === 'baja' ? 'Usuario dado de baja. Consulte al administrador.' : 'Usuario o contraseña incorrectos.');
+      const accion = r.motivo === 'baja' ? 'Intento de ingreso de usuario dado de baja' : r.motivo === 'bloqueado' ? 'Intento de ingreso de usuario bloqueado' : 'Intento de ingreso fallido';
+      await this.log(b.usuario, accion);
+      const hora = r.bloqueadoHasta ? new Date(new Date(r.bloqueadoHasta).getTime() - 6 * 3_600_000).toISOString().slice(11, 16) : '';
+      throw new UnauthorizedException(
+        r.motivo === 'baja'
+          ? 'Usuario dado de baja. Consulte al administrador.'
+          : r.motivo === 'bloqueado'
+            ? `Usuario bloqueado por intentos fallidos hasta las ${hora}. Un administrador lo puede desbloquear.`
+            : 'Usuario o contraseña incorrectos.',
+      );
     }
     await this.log(r.usuario.nombre, 'Inicio de sesión en el panel');
     return r.usuario;
+  }
+
+  /** Cada usuario cambia su propia contraseña (obligatorio la primera vez). */
+  @Post('auth/clave')
+  @HttpCode(200)
+  async cambiarClave(@Body(new ZodPipe(z.object({ usuario: z.string().min(1).max(60), actual: z.string().min(1).max(100), nueva: ClaveNueva }))) b: { usuario: string; actual: string; nueva: string }) {
+    const r = await this.usuarios.cambiarClavePropia(b.usuario, b.actual, b.nueva);
+    if (!r.ok) throw new BadRequestException({ mensaje: r.motivo });
+    await this.log(b.usuario, 'Cambió su contraseña');
+    return { ok: true };
   }
 
   @Post('bitacora')
@@ -145,6 +166,7 @@ export class AdminController {
     if (dejaDeSerAdmin && (await this.usuarios.cuantosAdministradoresActivos()) <= 1) {
       throw new BadRequestException({ mensaje: 'Debe quedar al menos un administrador activo.' });
     }
+    if (b.desbloquear) await this.usuarios.desbloquear(actual.usuario);
     const u = (await this.usuarios.actualizar(usuario, b))!;
     const cambios = [
       b.activo === false && 'baja',
@@ -152,7 +174,8 @@ export class AdminController {
       b.rol && b.rol !== actual.rol && `rol ${b.rol}`,
       b.parqueos !== undefined && JSON.stringify(b.parqueos) !== JSON.stringify(actual.parqueos) && `parqueos: ${this.textoParqueos(b.parqueos)}`,
       b.nombre && b.nombre !== actual.nombre && `nombre ${b.nombre}`,
-      b.clave && 'cambio de contraseña',
+      b.clave && 'contraseña restablecida (debe cambiarla al entrar)',
+      b.desbloquear && 'desbloqueo',
     ].filter(Boolean);
     await this.log(quien, `Usuario ${u.usuario}: ${cambios.join(', ') || 'sin cambios'}`, u.parqueos?.length === 1 ? u.parqueos[0] : null);
     return u;

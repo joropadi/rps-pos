@@ -1,14 +1,16 @@
-import { Body, Controller, HttpCode, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ConflictException, HttpCode, NotFoundException, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { BitacoraRepository } from '../admin/administracion';
 import { z } from 'zod';
-import { calcularCobro, desglosarIva, tarifaVigente, type VersionTarifas } from '@rps/tarifas';
 import { TarifasRepository } from '../admin/administracion';
+import { OficinaRepository } from '../oficina/oficina';
+import { ReglasRepository } from '../operacion/reglas';
+import { preparar, type ContextoCobro } from '../ventas/preparar';
 import { CajaActual, CajaGuard } from '../comun/auth';
-import { fechaOperacion } from '../comun/fechas';
 import { ZodPipe } from '../comun/zod.pipe';
-import { PARQUEOS, type Caja, type Parqueo } from '../config';
-import { CODIGO_FORMA_PAGO, VentaSchema, type Venta } from '../ventas/ventas.schema';
-import { VentasRepository, type VentaRegistro } from '../ventas/ventas.repository';
-import { MotorDte, MotorDteNoDisponible, type ItemDte, type RespuestaDte, type SolicitudDte } from './motor-dte';
+import { PARQUEOS, type Caja } from '../config';
+import { VentaSchema, type Venta } from '../ventas/ventas.schema';
+import { VentasRepository } from '../ventas/ventas.repository';
+import { MotorDte, MotorDteNoDisponible, type RespuestaDte } from './motor-dte';
 
 const LoteContingenciaSchema = z.object({
   ventas: z
@@ -18,63 +20,6 @@ const LoteContingenciaSchema = z.object({
     .refine((vs) => vs.every((v) => v.dte?.estado === 'contingencia'), 'Todas las ventas deben traer su DTE en contingencia'),
 });
 
-/** Arma la solicitud al motor DTE y el registro de la venta a partir de lo que envía la caja. */
-function preparar(parqueo: Parqueo, caja: Caja, v: Venta, versiones: VersionTarifas[]): { solicitud: SolicitudDte; registro: VentaRegistro } {
-  const cobro = calcularCobro({
-    tipo: v.tipo,
-    entrada: v.entrada,
-    salida: v.salida,
-    boletoPerdido: v.boletoPerdido,
-    horario: parqueo.horario,
-    tabla: tarifaVigente(versiones, v.entrada),
-  });
-  const { gravada, iva } = desglosarIva(v.total);
-  const coincide = Math.round(cobro.total * 100) === Math.round(v.total * 100);
-  const items: ItemDte[] = coincide
-    ? cobro.lineas.map((l) => ({ descripcion: l.concepto, cantidad: l.cantidad, precioUnitario: l.precioUnitario, total: l.total }))
-    : [{ descripcion: 'Servicio de estacionamiento', cantidad: 1, precioUnitario: v.total, total: v.total }];
-  const placa = v.placa.toUpperCase();
-  return {
-    solicitud: {
-      tipoDte: '01',
-      emisor: { establecimiento: parqueo.establecimiento, puntoVenta: parqueo.puntoVenta },
-      fechaEmision: v.salida,
-      items,
-      total: v.total,
-      gravada,
-      iva,
-      formaPago: v.formaPago,
-      codigoFormaPago: CODIGO_FORMA_PAGO[v.formaPago] ?? '01',
-      referenciaPago: v.tarjeta?.autorizacion,
-      referencia: { ventaId: v.id, boleto: v.boleto, placa },
-    },
-    registro: {
-      id: v.id,
-      parqueoId: parqueo.id,
-      cajaId: caja.id,
-      boleto: v.boleto,
-      placa,
-      tipo: v.tipo,
-      entrada: v.entrada,
-      salida: v.salida,
-      fechaOperacion: fechaOperacion(v.salida, Number(parqueo.horario.abre.slice(0, 2))),
-      boletoPerdido: v.boletoPerdido,
-      total: v.total,
-      gravada,
-      iva,
-      totalCalculado: cobro.total,
-      observada: !coincide,
-      formaPago: v.formaPago,
-      tarjeta: v.tarjeta ?? null,
-      cajero: v.cajero,
-      dteNumeroControl: v.dte?.numeroControl ?? null,
-      dteCodigoGeneracion: v.dte?.codigoGeneracion ?? null,
-      dteSello: v.dte?.sello ?? null,
-      dteEstado: v.dte?.estado ?? 'pendiente',
-    },
-  };
-}
-
 @Controller('dte')
 @UseGuards(CajaGuard)
 export class DteController {
@@ -82,7 +27,16 @@ export class DteController {
     private readonly motor: MotorDte,
     private readonly ventas: VentasRepository,
     private readonly tarifas: TarifasRepository,
+    private readonly reglas: ReglasRepository,
+    private readonly oficina: OficinaRepository,
+    private readonly bitacora: BitacoraRepository,
   ) {}
+
+  /** Tarifas, eventos, convenios y clientes con los que la central verifica cada cobro. */
+  private async contexto(parqueoId: string): Promise<ContextoCobro> {
+    const [versiones, eventos, convenios, clientes] = await Promise.all([this.tarifas.versiones(parqueoId), this.reglas.eventos(), this.reglas.convenios(), this.oficina.clientes()]);
+    return { versiones, eventos, convenios, clientes: new Map(clientes.map((c) => [c.id, c])) };
+  }
 
   /**
    * Registra la venta y emite su factura de consumidor final en tiempo real.
@@ -92,7 +46,11 @@ export class DteController {
   @Post('consumidor-final')
   @HttpCode(200)
   async emitir(@CajaActual() caja: Caja, @Body(new ZodPipe(VentaSchema)) v: Venta): Promise<RespuestaDte & { ventaId: string }> {
-    const { solicitud, registro } = preparar(PARQUEOS[caja.parqueoId]!, caja, { ...v, dte: undefined }, await this.tarifas.versiones(caja.parqueoId));
+    const ctx = await this.contexto(caja.parqueoId);
+    if (v.tipoDte === '03' && !(v.clienteId && ctx.clientes.get(v.clienteId)?.nrc)) {
+      throw new BadRequestException({ mensaje: 'El crédito fiscal necesita un cliente con NRC.' });
+    }
+    const { solicitud, registro } = preparar(PARQUEOS[caja.parqueoId]!, caja, { ...v, dte: undefined }, ctx);
     await this.ventas.guardar([registro]);
     try {
       const r = await this.motor.emitir(solicitud);
@@ -115,8 +73,8 @@ export class DteController {
   @HttpCode(200)
   async contingencia(@CajaActual() caja: Caja, @Body(new ZodPipe(LoteContingenciaSchema)) lote: z.infer<typeof LoteContingenciaSchema>) {
     const parqueo = PARQUEOS[caja.parqueoId]!;
-    const versiones = await this.tarifas.versiones(caja.parqueoId);
-    const preparados = lote.ventas.map((v) => ({ v, ...preparar(parqueo, caja, v, versiones) }));
+    const ctx = await this.contexto(caja.parqueoId);
+    const preparados = lote.ventas.map((v) => ({ v, ...preparar(parqueo, caja, v, ctx) }));
     await this.ventas.guardar(preparados.map((p) => p.registro));
     let resultados: { codigoGeneracion: string; sello: string }[];
     try {
@@ -139,5 +97,36 @@ export class DteController {
       transmitidas.push({ ventaId: p.v.id, sello: r.sello });
     }
     return { transmitidas };
+  }
+
+  /**
+   * Anula (invalida ante Hacienda) una factura de caja: cobro equivocado o devolución.
+   * Solo documentos ya sellados; los que siguen en contingencia se transmiten primero.
+   */
+  @Post('anular')
+  @HttpCode(200)
+  async anular(
+    @CajaActual() caja: Caja,
+    @Body(new ZodPipe(z.object({ ventaId: z.string().uuid(), motivo: z.string().trim().min(5).max(200), autorizadoPor: z.string().min(1).max(120), devolucion: z.boolean().default(false) })))
+    b: { ventaId: string; motivo: string; autorizadoPor: string; devolucion: boolean },
+  ) {
+    const v = await this.ventas.buscar(b.ventaId);
+    if (!v || v.cajaId !== caja.id) throw new NotFoundException({ mensaje: 'Venta no encontrada en esta caja.' });
+    if (v.anulada) return { ok: true, yaAnulada: true };
+    if (v.dteEstado !== 'sellado' && v.dteEstado !== 'sin_dte') {
+      throw new ConflictException({ mensaje: 'La factura sigue en contingencia: transmítala a Hacienda antes de anularla.' });
+    }
+    let sello: string | null = null;
+    if (v.dteEstado === 'sellado' && v.codigoGeneracion) {
+      try {
+        sello = (await this.motor.invalidar(v.codigoGeneracion, b.motivo)).sello;
+      } catch (e) {
+        if (e instanceof MotorDteNoDisponible) throw new ServiceUnavailableException({ contingencia: true, mensaje: 'Hacienda no responde; la anulación necesita conexión. Intente de nuevo.' });
+        throw e;
+      }
+    }
+    await this.ventas.marcarAnulada(v.id, { motivo: b.motivo, autorizadoPor: b.autorizadoPor, sello, devolucion: b.devolucion });
+    await this.bitacora.registrar({ origen: `caja ${caja.id}`, parqueoId: caja.parqueoId, usuario: b.autorizadoPor, accion: `Anuló la venta ${v.id} por $${v.total.toFixed(2)}: ${b.motivo}` });
+    return { ok: true, sello };
   }
 }

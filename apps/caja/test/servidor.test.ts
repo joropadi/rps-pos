@@ -49,8 +49,9 @@ describe('servidor local de caja', () => {
     const usuarios: UsuarioCaja[] = [
       { usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero', ...h },
       { usuario: 'admin', nombre: 'Administrador RPS', rol: 'Administrador', ...h },
+      { usuario: 'sup', nombre: 'Sara Supervisora', rol: 'Supervisor', ...h },
     ];
-    app = crearServidor(caja, impresora, { pinAdmin: '4321', tokenCamara: 'tok', usuarios, secretoSesion: 'secreto', alCerrar: () => cierres++ });
+    app = crearServidor(caja, impresora, { tokenCamara: 'tok', usuarios, secretoSesion: 'secreto', alCerrar: () => cierres++ });
     agente = request.agent(app);
   });
 
@@ -67,11 +68,11 @@ describe('servidor local de caja', () => {
     await request(app).post('/api/login').send({ usuario: 'alopez', clave: '0000' }).expect(401);
     await entrar();
     const s = await agente.get('/api/sesion').expect(200);
-    expect(s.body.usuario).toEqual({ usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero' });
+    expect(s.body.usuario).toEqual({ usuario: 'alopez', nombre: 'Ana López', rol: 'Cajero', debeCambiar: false });
     await agente.post('/api/logout').expect(200);
   });
 
-  it('recorre apertura, entrada, cobro en contingencia y cierre autorizado con PIN', async () => {
+  it('recorre apertura, entrada, cobro en contingencia y cierre autorizado por un supervisor con su usuario', async () => {
     const sinSesion = await request(app).post('/api/turno/abrir').send({ fondo: 25 }).expect(401);
     expect(sinSesion.body.codigo).toBe('SIN_SESION');
     await entrar();
@@ -95,8 +96,11 @@ describe('servidor local de caja', () => {
 
     const sinPin = await agente.post('/api/turno/cerrar').send({ declarado: 26 }).expect(409);
     expect(sinPin.body.codigo).toBe('COLA_PENDIENTE');
-    await agente.post('/api/turno/cerrar').send({ declarado: 26, pinAdmin: '0000' }).expect(400);
-    const cierre = await agente.post('/api/turno/cerrar').send({ declarado: 26, pinAdmin: '4321' }).expect(200);
+    // Un cajero no autoriza; una clave errónea tampoco.
+    expect((await agente.post('/api/turno/cerrar').send({ declarado: 26, autorizacion: { usuario: 'alopez', clave: '1234' } }).expect(403)).body.codigo).toBe('AUTORIZACION');
+    await agente.post('/api/turno/cerrar').send({ declarado: 26, autorizacion: { usuario: 'sup', clave: '0000' } }).expect(403);
+    const cierre = await agente.post('/api/turno/cerrar').send({ declarado: 26, autorizacion: { usuario: 'sup', clave: '1234' } }).expect(200);
+    expect(cierre.body.corte.cerradoPor).toBeNull();
     expect(cierre.body.corte.contingenciaPendiente).toBe(1);
     expect(cierres).toBe(1);
   });

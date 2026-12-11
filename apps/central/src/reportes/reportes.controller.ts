@@ -76,15 +76,16 @@ export class ReportesController {
   @Get('resumen')
   async resumen(@Query(pipe) f: Filtro) {
     const anterior = periodoAnterior(f.desde, f.hasta);
-    const [filas, previas] = await Promise.all([
-      this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo, f.cajero),
+    const [todas, previas] = await Promise.all([
+      this.ventas.ventasParaReporte(f.desde, f.hasta, f.parqueo, f.cajero, true),
       this.ventas.ventasParaReporte(anterior.desde, anterior.hasta, f.parqueo, f.cajero),
     ]);
+    const filas = todas.filter((x) => !x.anulada);
     return {
       desde: f.desde,
       hasta: f.hasta,
       anterior,
-      parqueos: this.ids(f).map((id) => ({ parqueo: this.nombre(id), ...resumen(filas, previas, id, f.desde, f.hasta) })),
+      parqueos: this.ids(f).map((id) => ({ parqueo: this.nombre(id), ...resumen(filas, previas, id, f.desde, f.hasta, todas) })),
     };
   }
 

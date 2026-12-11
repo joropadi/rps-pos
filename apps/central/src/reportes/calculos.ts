@@ -45,6 +45,12 @@ export interface ResumenParqueo {
     contingencia: number;
     boletosPerdidos: number;
     observadas: number;
+    /** Ventas anuladas ante Hacienda (no suman en el total). */
+    anuladas: number;
+    montoAnulado: number;
+    /** Cobros con cortesía, convenio o abonado, y lo que dejaron de cobrar. */
+    conDescuento: number;
+    montoDescuentos: number;
     totalAnterior: number;
     variacion: number | null;
   };
@@ -56,8 +62,10 @@ export interface ResumenParqueo {
 
 export const FORMAS_PAGO: Record<string, string> = { efectivo: 'Efectivo', tarjeta_credito: 'Tarjeta de crédito', tarjeta_debito: 'Tarjeta de débito' };
 
-export function resumen(filas: FilaReporte[], anteriores: FilaReporte[], parqueoId: string, desde: string, hasta: string): ResumenParqueo {
-  const f = filas.filter((x) => x.parqueoId === parqueoId);
+export function resumen(filas: FilaReporte[], anteriores: FilaReporte[], parqueoId: string, desde: string, hasta: string, anuladas: FilaReporte[] = []): ResumenParqueo {
+  const f = filas.filter((x) => x.parqueoId === parqueoId && !x.anulada);
+  const an = anuladas.filter((x) => x.parqueoId === parqueoId && x.anulada);
+  const desc = f.filter((x) => x.descuento);
   const total = r2(f.reduce((a, x) => a + x.total, 0));
   const prev = anteriores.filter((x) => x.parqueoId === parqueoId);
   const totalAnterior = r2(prev.reduce((a, x) => a + x.total, 0));
@@ -90,6 +98,10 @@ export function resumen(filas: FilaReporte[], anteriores: FilaReporte[], parqueo
       contingencia: f.filter((x) => x.contingencia).length,
       boletosPerdidos: f.filter((x) => x.boletoPerdido).length,
       observadas: f.filter((x) => x.observada).length,
+      anuladas: an.length,
+      montoAnulado: r2(an.reduce((a, x) => a + x.total, 0)),
+      conDescuento: desc.length,
+      montoDescuentos: r2(desc.reduce((a, x) => a + (x.descuento?.monto ?? 0), 0)),
       totalAnterior,
       // Solo se compara si el periodo anterior tiene datos comparables (al menos 80 % de los días operados).
       variacion: totalAnterior > 0 && diasAnteriores >= diasOperados * 0.8 ? Math.round((total / totalAnterior - 1) * 1000) / 10 : null,
@@ -107,8 +119,14 @@ export function resumen(filas: FilaReporte[], anteriores: FilaReporte[], parqueo
       .map(([cajero, v]) => ({ cajero, documentos: v.documentos, total: r2(v.total) }))
       .sort((a, b) => b.total - a.total),
     porFormaPago: Object.entries(FORMAS_PAGO).map(([forma, nombre]) => {
-      const t = f.filter((x) => (x.formaPago === 'tarjeta' ? 'tarjeta_credito' : x.formaPago || 'efectivo') === forma);
-      const tt = r2(t.reduce((a, x) => a + x.total, 0));
+      // Un pago mixto suma su parte en efectivo y su parte con tarjeta de crédito.
+      const parte = (x: FilaReporte) => {
+        const fp = x.formaPago === 'tarjeta' ? 'tarjeta_credito' : x.formaPago || 'efectivo';
+        if (fp === 'mixto') return forma === 'tarjeta_credito' ? (x.montoTarjeta ?? 0) : forma === 'efectivo' ? x.total - (x.montoTarjeta ?? 0) : 0;
+        return fp === forma ? x.total : 0;
+      };
+      const t = f.filter((x) => parte(x) > 0);
+      const tt = r2(t.reduce((a, x) => a + parte(x), 0));
       return { forma, nombre, documentos: t.length, total: tt, porcentaje: total ? Math.round((tt / total) * 1000) / 10 : 0 };
     }),
   };

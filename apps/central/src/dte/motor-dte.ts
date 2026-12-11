@@ -34,6 +34,10 @@ export interface SolicitudDte {
   codigoFormaPago?: string;
   /** Referencia del pago con tarjeta (número de autorización del voucher). */
   referenciaPago?: string;
+  /** Descuento total del documento (convenio). */
+  descuento?: number;
+  /** Pago mixto: detalle por forma de pago. */
+  pagos?: { codigo: string; monto: number; referencia?: string }[];
   /** Venta de caja que origina la factura. */
   referencia?: { ventaId: string; boleto: string; placa: string };
   /** Documentos de oficina. */
@@ -62,10 +66,21 @@ export abstract class MotorDte {
   abstract emitir(solicitud: SolicitudDte): Promise<RespuestaDte>;
   /** Transmite a Hacienda un lote de DTE emitidos en contingencia (evento + lote, máximo 100). */
   abstract transmitirContingencia(lote: DteContingencia[]): Promise<{ codigoGeneracion: string; sello: string }[]>;
+  /** Invalida (anula) ante Hacienda un DTE ya sellado. */
+  abstract invalidar(codigoGeneracion: string, motivo: string): Promise<{ sello: string }>;
 }
 
 /** Simulador para desarrollo y pruebas mientras no hay ambiente de pruebas del motor real. */
 export class MotorDteSimulado extends MotorDte {
+  /** Documentos invalidados (código de generación → motivo), para pruebas. */
+  readonly invalidados = new Map<string, string>();
+
+  async invalidar(codigoGeneracion: string, motivo: string): Promise<{ sello: string }> {
+    if (this.fallar) throw new MotorDteNoDisponible('Simulador: Hacienda sin respuesta');
+    this.invalidados.set(codigoGeneracion, motivo);
+    return { sello: `${new Date().getFullYear()}${randomBytes(18).toString('hex').toUpperCase()}` };
+  }
+
   /** Ponerlo en true simula que Hacienda no responde. */
   fallar = false;
   /** Solicitudes recibidas (las últimas 100), para pruebas. */
@@ -121,6 +136,13 @@ export class MotorDteHttp extends MotorDte {
   async transmitirContingencia(lote: DteContingencia[]) {
     const r = await this.post<{ resultados: { codigoGeneracion: string; sello: string }[] }>('/dte/contingencia', { lote });
     return r.resultados ?? [];
+  }
+
+  // PENDIENTE: confirmar con TDW la ruta y el formato del evento de invalidación del motor DTE.
+  async invalidar(codigoGeneracion: string, motivo: string): Promise<{ sello: string }> {
+    const body = await this.post<{ sello?: string }>('/dte/invalidar', { codigoGeneracion, motivo });
+    if (!body.sello) throw new MotorDteNoDisponible('Respuesta del motor DTE incompleta');
+    return { sello: body.sello };
   }
 
   async emitir(s: SolicitudDte): Promise<RespuestaDte> {

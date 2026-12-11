@@ -45,7 +45,7 @@ cd apps/central && node scripts/dev-memoria.js
 
 # 2. Caja de La Octava (puerto 8080), en otra terminal
 cd apps/caja && PARQUEO=octava CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=octava-1 \
-  CAJA_CLAVE=local-octava SECRETO_QR=demo PIN_ADMIN=4321 TOKEN_CAMARA=demo \
+  CAJA_CLAVE=local-octava SECRETO_QR=demo TOKEN_CAMARA=demo \
   CAJA_USUARIOS="alopez|Ana López|Cajero|$(node scripts/hash-clave.mjs 1234)" MODO_DEMO=true CLAVE_DEMO=1234 \
   IMPRESORA=archivo:./impresiones.txt npm start
 

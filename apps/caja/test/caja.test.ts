@@ -174,7 +174,8 @@ describe('Caja', () => {
         const { boleto } = caja.emitirBoleto({ placa });
         await caja.cobrar(boleto.numero, { recibido: 1 });
       }
-      const { corte, tiquete } = caja.cerrarTurno({ declarado: 27.5 });
+      expect(() => caja.cerrarTurno({ declarado: 27.5 })).toThrow(/motivo de la diferencia/);
+      const { corte, tiquete } = caja.cerrarTurno({ declarado: 27.5, justificacion: 'Faltan 50 centavos de cambio' });
       expect(corte.totalC).toBe(300);
       expect(corte.gravadaC + corte.ivaC).toBe(corte.totalC);
       expect(corte.porTipo.find((t) => t.tipo === 'liviano')).toEqual({ tipo: 'liviano', cantidad: 2, totalC: 200 });
@@ -302,7 +303,7 @@ describe('Caja conectada a la administración central', () => {
     expect(await caja.sincronizarBitacora()).toBe(1);
     expect(await caja.sincronizarBitacora()).toBe(0);
     expect(await caja.enviarEstado()).toBe(true);
-    expect(enviados.estado![0]).toEqual({ turno: { cajero: 'Ana López', abiertoEn: expect.any(String), documentos: 0, total: 0 }, colaContingencia: 0, vehiculosDentro: 1, placasDentro: ['P123456'] });
+    expect(enviados.estado![0]).toEqual({ turno: { cajero: 'Ana López', abiertoEn: expect.any(String), documentos: 0, total: 0 }, colaContingencia: 0, vehiculosDentro: 1, placasDentro: ['P123456'], contingenciaDesde: null });
   });
 });
 

@@ -1,6 +1,9 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
-export type RolCaja = 'Cajero' | 'Administrador';
+export type RolCaja = 'Cajero' | 'Supervisor' | 'Administrador';
+
+/** Roles que autorizan operaciones sensibles en la caja (anulaciones, cortesías, retiros, cierres con cola...). */
+export const ROLES_AUTORIZAN: RolCaja[] = ['Supervisor', 'Administrador'];
 
 export interface UsuarioCaja {
   usuario: string;
@@ -8,6 +11,8 @@ export interface UsuarioCaja {
   rol: RolCaja;
   sal: string;
   hash: string;
+  /** Debe cambiar su contraseña antes de operar. */
+  debeCambiar?: boolean;
 }
 
 /**
@@ -21,7 +26,7 @@ export function leerUsuarios(valor: string | undefined): UsuarioCaja[] {
     .filter(Boolean)
     .map((s) => {
       const [usuario, nombre, rol, sal, hash] = s.split('|');
-      if (!usuario || !nombre || !sal || !hash || (rol !== 'Cajero' && rol !== 'Administrador')) {
+      if (!usuario || !nombre || !sal || !hash || (rol !== 'Cajero' && rol !== 'Supervisor' && rol !== 'Administrador')) {
         throw new Error(`CAJA_USUARIOS mal formado: ${usuario ?? s}`);
       }
       return { usuario: usuario.toLowerCase(), nombre, rol, sal, hash };
@@ -64,5 +69,39 @@ export function leerSesion(token: string | undefined, secreto: string, ahora = D
     return s.exp > ahora ? s : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Bloqueo por intentos fallidos (en memoria de la caja): tras 5 fallos seguidos el usuario
+ * queda bloqueado 15 minutos en esta caja.
+ */
+export class ControlIntentos {
+  private readonly fallos = new Map<string, { n: number; hasta: number }>();
+
+  constructor(
+    private readonly maximo = 5,
+    private readonly minutos = 15,
+    private readonly reloj: () => number = Date.now,
+  ) {}
+
+  bloqueadoHasta(clave: string): number | null {
+    const f = this.fallos.get(clave.toLowerCase());
+    return f && f.hasta > this.reloj() ? f.hasta : null;
+  }
+
+  fallo(clave: string): void {
+    const k = clave.toLowerCase();
+    const f = this.fallos.get(k) ?? { n: 0, hasta: 0 };
+    f.n++;
+    if (f.n >= this.maximo) {
+      f.hasta = this.reloj() + this.minutos * 60_000;
+      f.n = 0;
+    }
+    this.fallos.set(k, f);
+  }
+
+  exito(clave: string): void {
+    this.fallos.delete(clave.toLowerCase());
   }
 }

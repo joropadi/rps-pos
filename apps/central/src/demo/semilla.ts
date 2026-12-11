@@ -49,6 +49,8 @@ export const USUARIOS_DEMO = [
   { usuario: 'jrivas', nombre: 'José Rivas', rol: 'Cajero', parqueos: ['octava', 'cruzroja'] },
   { usuario: 'mperez', nombre: 'Marta Pérez', rol: 'Cajero', parqueos: ['cruzroja'] },
   { usuario: 'lherrera', nombre: 'Lucía Herrera', rol: 'Facturación oficina', parqueos: null },
+  // Supervisora: autoriza anulaciones, cortesías, retiros y aprueba cierres en los dos parqueos.
+  { usuario: 'sgomez', nombre: 'Sandra Gómez', rol: 'Supervisor', parqueos: null },
   { usuario: 'admin', nombre: 'Administrador RPS', rol: 'Administrador', parqueos: null },
 ] as const;
 
@@ -259,5 +261,34 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
       lote.flat(),
     );
   }
+  // Convenios con comercios, una tarifa especial de evento y abonos de flota.
+  const conv: [string, string, string, number, string | null][] = [
+    ['Farmacia San Nicolás (1 hora gratis)', 'horas_gratis', '', 1, null],
+    ['Banco Cuscatlán (50 %)', 'porcentaje', '', 50, JSON.stringify(['octava'])],
+    ['Restaurante El Zócalo ($1.00 menos)', 'monto_fijo', '', 1, null],
+    ['Hospital Cruz Roja (tarifa plana $1.50)', 'tarifa_plana', '', 1.5, JSON.stringify(['cruzroja'])],
+  ];
+  for (const [nombre, tipo, , valor, parqueos] of conv) {
+    await pool.query('INSERT INTO convenios (id, nombre, tipo, valor, parqueos, activo) VALUES ($1,$2,$3,$4,$5,TRUE)', [randomUUID(), nombre, tipo, valor, parqueos ?? 'todos']);
+  }
+  const hoyIso = fechas.at(-1)!;
+  const finDeMes = `${hoyIso.slice(0, 7)}-${String(new Date(Date.UTC(Number(hoyIso.slice(0, 4)), Number(hoyIso.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`;
+  await pool.query('INSERT INTO eventos_tarifa (id, nombre, parqueos, desde, hasta, monto_por_tipo, activo, creado_por) VALUES ($1,$2,$3,$4,$5,$6,TRUE,$7)', [
+    randomUUID(),
+    'Concierto en el Centro Histórico',
+    JSON.stringify(['octava']),
+    `${finDeMes}T14:00:00-06:00`,
+    `${finDeMes}T23:59:00-06:00`,
+    JSON.stringify({ moto: 2, liviano: 5, camion_pequeno: 8, camion_grande: 10 }),
+    'admin',
+  ]);
+  await pool.query(
+    'INSERT INTO abonos (id, cliente_id, placas, parqueos, espacios, precio, tipo_documento, descripcion, desde, hasta, activo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)',
+    [randomUUID(), clientes[1]!.id, JSON.stringify(['C123456', 'C234567', 'C345678', 'P777777']), JSON.stringify(['octava']), 12, 720, 'CCF', 'Servicio de estacionamiento mensual, 12 espacios para flota, La Octava', `${hoyIso.slice(0, 7)}-01`, finDeMes],
+  );
+  await pool.query(
+    'INSERT INTO abonos (id, cliente_id, placas, parqueos, espacios, precio, tipo_documento, descripcion, desde, hasta, activo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)',
+    [randomUUID(), clientes[2]!.id, JSON.stringify(['N1234', 'N5678']), JSON.stringify(['octava']), 8, 542.4, 'FCF', 'Servicio de estacionamiento mensual para vehículos oficiales, 8 espacios, La Octava', `${hoyIso.slice(0, 7)}-01`, finDeMes],
+  );
   return { ventas: ventas.length, turnos };
 }

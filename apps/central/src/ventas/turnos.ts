@@ -20,6 +20,14 @@ export const TurnoSchema = z.object({
   totalVentas: dinero,
   totalEfectivo: dinero.optional(),
   totalTarjeta: dinero.optional(),
+  retiros: dinero.default(0),
+  ingresos: dinero.default(0),
+  egresos: dinero.default(0),
+  devoluciones: dinero.default(0),
+  fondoQueda: dinero.nullable().default(null),
+  arqueo: z.record(z.number().int().min(0)).nullable().default(null),
+  justificacion: z.string().max(500).nullable().default(null),
+  cerradoPor: z.string().max(120).nullable().default(null),
   declarado: dinero,
   diferencia: dinero,
   contingenciaTraspasada: z.number().int().nonnegative().default(0),
@@ -30,6 +38,10 @@ export const LoteTurnosSchema = z.object({ turnos: z.array(TurnoSchema).min(1).m
 export type Turno = z.infer<typeof TurnoSchema>;
 
 export interface FilaTurno extends Turno {
+  revisionEstado: 'no_requiere' | 'pendiente' | 'aprobado' | 'observado';
+  revisadoPor: string | null;
+  revisadoEn: string | null;
+  comentarioRevision: string | null;
   parqueoId: string;
   cajaId: string;
   fecha: string;
@@ -49,12 +61,16 @@ export class TurnosRepository {
       if (existe.rows.length) continue;
       await this.pool.query(
         `INSERT INTO turnos (id, parqueo_id, caja_id, cajero, abierto_en, cerrado_en, fecha_operacion, fondo, documentos,
-           total_ventas, declarado, diferencia, contingencia_traspasada, autorizado_por, total_efectivo, total_tarjeta)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+           total_ventas, declarado, diferencia, contingencia_traspasada, autorizado_por, total_efectivo, total_tarjeta,
+           retiros, ingresos, egresos, devoluciones, fondo_queda, arqueo, justificacion, cerrado_por, revision_estado)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
         [
           t.id, parqueoId, cajaId, t.cajero, t.abiertoEn, t.cerradoEn, fechaOperacion(t.cerradoEn, apertura), t.fondo,
           t.documentos, t.totalVentas, t.declarado, t.diferencia, t.contingenciaTraspasada, t.autorizadoPor,
           t.totalEfectivo ?? t.totalVentas, t.totalTarjeta ?? 0,
+          t.retiros, t.ingresos, t.egresos, t.devoluciones, t.fondoQueda, t.arqueo ? JSON.stringify(t.arqueo) : null, t.justificacion, t.cerradoPor,
+          // Un cierre con diferencia, o cerrado desde el panel, queda pendiente de revisión del supervisor.
+          t.diferencia !== 0 || t.cerradoPor ? 'pendiente' : 'no_requiere',
         ],
       );
       nuevos++;
@@ -90,6 +106,18 @@ export class TurnosRepository {
       totalVentas: num(x.total_ventas),
       totalEfectivo: x.total_efectivo === null || x.total_efectivo === undefined ? num(x.total_ventas) : num(x.total_efectivo),
       totalTarjeta: num(x.total_tarjeta),
+      retiros: num(x.retiros),
+      ingresos: num(x.ingresos),
+      egresos: num(x.egresos),
+      devoluciones: num(x.devoluciones),
+      fondoQueda: x.fondo_queda === null || x.fondo_queda === undefined ? null : num(x.fondo_queda),
+      arqueo: x.arqueo ? (JSON.parse(String(x.arqueo)) as Record<string, number>) : null,
+      justificacion: x.justificacion ?? null,
+      cerradoPor: x.cerrado_por ?? null,
+      revisionEstado: (x.revision_estado ?? 'no_requiere') as 'no_requiere' | 'pendiente' | 'aprobado' | 'observado',
+      revisadoPor: x.revisado_por ?? null,
+      revisadoEn: x.revisado_en ? iso(x.revisado_en) : null,
+      comentarioRevision: x.comentario_revision ?? null,
       declarado: num(x.declarado),
       diferencia: num(x.diferencia),
       contingenciaTraspasada: num(x.contingencia_traspasada),

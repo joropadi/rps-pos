@@ -5,6 +5,8 @@ import { BitacoraRepository, TarifasRepository, UsuariosRepository } from './adm
 import { ParqueosRepository } from './admin/parqueos';
 import { CatalogosController } from './catalogos/catalogos.controller';
 import { OficinaController } from './oficina/oficina.controller';
+import { OperacionController, SyncOperacionController } from './operacion/operacion.controller';
+import { ReglasRepository } from './operacion/reglas';
 import { OficinaRepository } from './oficina/oficina';
 import { CamarasRepository, EstadoCajasRepository, SyncCajaController } from './ventas/estado-cajas';
 import { AdminGuard, CajaGuard } from './comun/auth';
@@ -29,7 +31,7 @@ export class AppModule {
   static con(config: Config, pool: Pool, motor: MotorDte = crearMotorDte(config)): DynamicModule {
     return {
       module: AppModule,
-      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, AdminController, OficinaController],
+      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, AdminController, OficinaController, OperacionController, SyncOperacionController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: POOL, useValue: pool },
@@ -43,6 +45,7 @@ export class AppModule {
         OficinaRepository,
         EstadoCajasRepository,
         CamarasRepository,
+        ReglasRepository,
         CajaGuard,
         AdminGuard,
       ],

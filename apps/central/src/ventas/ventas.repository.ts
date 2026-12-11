@@ -20,11 +20,16 @@ export interface VentaRegistro {
   observada: boolean;
   formaPago: string;
   tarjeta: { marca: string; ultimos4: string; autorizacion: string } | null;
+  montoTarjeta: number | null;
+  subtotal: number;
+  descuento: { tipo: string; nombre: string; monto: number; motivo?: string; autorizadoPor?: string; convenioId?: string } | null;
+  tipoDte: '01' | '03';
+  cliente: { id: string; nombre: string; nit: string; nrc: string } | null;
   cajero: string;
   dteNumeroControl: string | null;
   dteCodigoGeneracion: string | null;
   dteSello: string | null;
-  dteEstado: 'pendiente' | 'sellado' | 'contingencia';
+  dteEstado: 'pendiente' | 'sellado' | 'contingencia' | 'sin_dte';
   /** Se emitió sin conexión; se conserva aunque después quede sellada. */
   emitidaEnContingencia?: boolean;
   transmitidaEn?: string | null;
@@ -58,8 +63,9 @@ export class VentasRepository {
       const r = await this.pool.query(
         `INSERT INTO ventas (id, parqueo_id, caja_id, boleto, placa, tipo_vehiculo, entrada, salida, fecha_operacion,
            boleto_perdido, total, gravada, iva, total_calculado, observada, forma_pago, cajero,
-           dte_numero_control, dte_codigo_generacion, dte_sello, dte_estado, emitida_en_contingencia, transmitida_en, tarjeta)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+           dte_numero_control, dte_codigo_generacion, dte_sello, dte_estado, emitida_en_contingencia, transmitida_en, tarjeta,
+           monto_tarjeta, subtotal, descuento, tipo_dte, cliente)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
          ON CONFLICT (id) DO NOTHING
          RETURNING id`,
         [
@@ -68,6 +74,8 @@ export class VentasRepository {
           v.dteNumeroControl, v.dteCodigoGeneracion, v.dteSello, v.dteEstado,
           v.emitidaEnContingencia ?? v.dteEstado === 'contingencia', v.transmitidaEn ?? null,
           v.tarjeta ? JSON.stringify(v.tarjeta) : null,
+          v.montoTarjeta ?? null, v.subtotal ?? v.total, v.descuento ? JSON.stringify(v.descuento) : null, v.tipoDte ?? '01',
+          v.cliente ? JSON.stringify(v.cliente) : null,
         ],
       );
       if (r.rows.length > 0) insertados.push(v.id);
@@ -124,12 +132,6 @@ export class VentasRepository {
     }));
   }
 
-  async buscar(id: string): Promise<{ id: string; parqueoId: string; total: number; dteEstado: string } | null> {
-    const r = await this.pool.query('SELECT id, parqueo_id, total, dte_estado FROM ventas WHERE id = $1', [id]);
-    const x = r.rows[0];
-    return x ? { id: x.id, parqueoId: x.parqueo_id, total: num(x.total), dteEstado: x.dte_estado } : null;
-  }
-
   /** Filas crudas para los reportes del panel (máximo un año por consulta). */
   /** Cajeros con ventas o cierres en el rango, para el filtro de los reportes. */
   async cajeros(desde: string, hasta: string, parqueoId?: string): Promise<string[]> {
@@ -143,9 +145,22 @@ export class VentasRepository {
     return (r.rows as { cajero: string }[]).map((x) => x.cajero).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
   }
 
-  async ventasParaReporte(desde: string, hasta: string, parqueoId?: string, cajero?: string): Promise<FilaReporte[]> {
+  async buscar(id: string): Promise<{ id: string; parqueoId: string; cajaId: string; total: number; dteEstado: string; codigoGeneracion: string | null; anulada: boolean; fechaOperacion: string } | null> {
+    const r = await this.pool.query('SELECT id, parqueo_id, caja_id, total, dte_estado, dte_codigo_generacion, anulada, fecha_operacion FROM ventas WHERE id = $1', [id]);
+    const x = r.rows[0];
+    return x
+      ? { id: x.id, parqueoId: x.parqueo_id, cajaId: x.caja_id, total: num(x.total), dteEstado: x.dte_estado, codigoGeneracion: x.dte_codigo_generacion, anulada: Boolean(x.anulada), fechaOperacion: fecha(x.fecha_operacion) }
+      : null;
+  }
+
+  async marcarAnulada(id: string, anulacion: { motivo: string; autorizadoPor: string; sello: string | null; devolucion: boolean }): Promise<void> {
+    await this.pool.query('UPDATE ventas SET anulada = TRUE, anulada_en = NOW(), anulacion = $2 WHERE id = $1', [id, JSON.stringify(anulacion)]);
+  }
+
+  /** Filas para los reportes; las ventas anuladas se excluyen salvo que se pidan. */
+  async ventasParaReporte(desde: string, hasta: string, parqueoId?: string, cajero?: string, incluirAnuladas = false): Promise<FilaReporte[]> {
     const params: unknown[] = [desde, hasta];
-    let filtro = '';
+    let filtro = incluirAnuladas ? '' : ' AND anulada = FALSE';
     if (parqueoId) {
       params.push(parqueoId);
       filtro += ` AND parqueo_id = $${params.length}`;
@@ -155,7 +170,8 @@ export class VentasRepository {
       filtro += ` AND cajero = $${params.length}`;
     }
     const r = await this.pool.query(
-      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, placa, forma_pago, entrada, salida, total, gravada, iva,
+      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, placa, forma_pago, monto_tarjeta, descuento, subtotal, tipo_dte, cliente, anulada,
+              dte_codigo_generacion, entrada, salida, total, gravada, iva,
               boleto_perdido, observada, emitida_en_contingencia, transmitida_en, dte_estado, dte_numero_control
          FROM ventas WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}`,
       params,
@@ -168,6 +184,13 @@ export class VentasRepository {
       cajero: x.cajero,
       placa: x.placa,
       formaPago: x.forma_pago ?? 'efectivo',
+      montoTarjeta: x.monto_tarjeta === null || x.monto_tarjeta === undefined ? null : num(x.monto_tarjeta),
+      descuento: x.descuento ? (JSON.parse(String(x.descuento)) as FilaReporte['descuento']) : null,
+      subtotal: x.subtotal === null || x.subtotal === undefined ? num(x.total) : num(x.subtotal),
+      tipoDte: x.tipo_dte ?? '01',
+      cliente: x.cliente ? (JSON.parse(String(x.cliente)) as FilaReporte['cliente']) : null,
+      anulada: Boolean(x.anulada),
+      codigoGeneracion: x.dte_codigo_generacion ?? null,
       entrada: new Date(x.entrada).getTime(),
       salida: new Date(x.salida).getTime(),
       total: num(x.total),
@@ -191,6 +214,13 @@ export interface FilaReporte {
   cajero: string;
   placa: string;
   formaPago: string;
+  montoTarjeta: number | null;
+  descuento: { tipo: string; nombre: string; monto: number; motivo?: string; autorizadoPor?: string } | null;
+  subtotal: number;
+  tipoDte: string;
+  cliente: { id: string; nombre: string; nit: string; nrc: string } | null;
+  anulada: boolean;
+  codigoGeneracion: string | null;
   entrada: number;
   salida: number;
   total: number;

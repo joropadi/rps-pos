@@ -12,6 +12,14 @@ export interface VentaParaCentral {
   formaPago: FormaPago;
   /** Solo pagos con tarjeta: datos del voucher del terminal. */
   tarjeta?: DatosTarjeta;
+  /** Pago mixto: parte cobrada con tarjeta. */
+  montoTarjeta?: number;
+  subtotal?: number;
+  descuento?: { tipo: 'convenio' | 'cortesia' | 'abonado'; convenioId?: string; nombre: string; monto: number; motivo?: string; autorizadoPor?: string };
+  tipoDte?: '01' | '03';
+  clienteId?: string;
+  /** Cobro en cero (cortesía o abonado): no lleva DTE. */
+  sinDte?: boolean;
   cajero: string;
   dte?: { numeroControl: string; codigoGeneracion: string; sello: string | null; estado: 'sellado' | 'contingencia' };
 }
@@ -30,7 +38,7 @@ export interface ContingenciaTransmitida {
 /** La central o Hacienda no respondieron: la caja emite en contingencia. */
 export class SinConexion extends Error {}
 
-export type FormaPago = 'efectivo' | 'tarjeta_credito' | 'tarjeta_debito';
+export type FormaPago = 'efectivo' | 'tarjeta_credito' | 'tarjeta_debito' | 'mixto';
 
 /** Datos del voucher del terminal de tarjetas. Nunca el número completo de la tarjeta. */
 export interface DatosTarjeta {
@@ -50,6 +58,14 @@ export interface TurnoParaCentral {
   /** Desglose por forma de pago; el efectivo esperado solo cuenta el efectivo. */
   totalEfectivo?: number;
   totalTarjeta?: number;
+  retiros?: number;
+  ingresos?: number;
+  egresos?: number;
+  devoluciones?: number;
+  fondoQueda?: number | null;
+  arqueo?: Record<string, number> | null;
+  justificacion?: string | null;
+  cerradoPor?: string | null;
   declarado: number;
   diferencia: number;
   contingenciaTraspasada: number;
@@ -61,12 +77,36 @@ export interface EstadoParaCentral {
   colaContingencia: number;
   vehiculosDentro: number;
   placasDentro: string[];
+  contingenciaDesde?: string | null;
 }
+
+export interface EventoControl {
+  id: string;
+  tipo: string;
+  momento: string;
+  usuario: string;
+  autorizadoPor: string | null;
+  monto: number | null;
+  detalle: Record<string, unknown>;
+}
+
+export interface ComandoCaja {
+  id: string;
+  tipo: string;
+  creadoPor: string;
+}
+
+/** La central rechazó la solicitud con un motivo que se muestra al cajero. */
+export class RechazoCentral extends Error {}
 
 export interface ClienteCentral {
   sincronizarTurnos(turnos: TurnoParaCentral[]): Promise<unknown>;
   /** Opcionales para que versiones anteriores de la central sigan funcionando. */
-  enviarEstado?(estado: EstadoParaCentral): Promise<unknown>;
+  enviarEstado?(estado: EstadoParaCentral): Promise<{ comandos?: ComandoCaja[] } | unknown>;
+  sincronizarEventos?(eventos: EventoControl[]): Promise<unknown>;
+  anularDte?(datos: { ventaId: string; motivo: string; autorizadoPor: string; devolucion: boolean }): Promise<{ ok: boolean; sello?: string | null }>;
+  cambiarClave?(datos: { usuario: string; actual: string; nueva: string }): Promise<unknown>;
+  comandoEjecutado?(id: string): Promise<unknown>;
   sincronizarBitacora?(entradas: { id: string; momento: string; usuario: string; accion: string }[]): Promise<unknown>;
   sincronizarCamaras?(lecturas: { id: string; camara: string; placa: string; momento: string }[]): Promise<unknown>;
   emitirDte(venta: VentaParaCentral): Promise<DteEmitido>;
@@ -94,10 +134,20 @@ export class ClienteCentralHttp implements ClienteCentral {
         signal: ctrl.signal,
       });
       if (r.status === 503 || r.status >= 500) throw new SinConexion(`Central respondió ${r.status}`);
-      if (!r.ok) throw new Error(`Central rechazó la solicitud (${r.status}): ${await r.text()}`);
+      if (!r.ok) {
+        const texto = await r.text();
+        let mensaje = `La central rechazó la solicitud (${r.status}).`;
+        try {
+          const j = JSON.parse(texto) as { mensaje?: string; message?: string | string[] };
+          mensaje = j.mensaje ?? (typeof j.message === 'string' ? j.message : mensaje);
+        } catch {
+          // respuesta sin JSON
+        }
+        throw new RechazoCentral(mensaje);
+      }
       return (await r.json()) as T;
     } catch (e) {
-      if (e instanceof SinConexion || (e instanceof Error && e.message.startsWith('Central rechazó'))) throw e;
+      if (e instanceof SinConexion || e instanceof RechazoCentral) throw e;
       throw new SinConexion(e instanceof Error ? e.message : 'Sin conexión con la central');
     } finally {
       clearTimeout(t);
@@ -135,6 +185,22 @@ export class ClienteCentralHttp implements ClienteCentral {
 
   sincronizarCamaras(lecturas: { id: string; camara: string; placa: string; momento: string }[]) {
     return this.llamar<unknown>('POST', '/sync/camaras', { lecturas });
+  }
+
+  sincronizarEventos(eventos: EventoControl[]) {
+    return this.llamar<unknown>('POST', '/sync/eventos', { eventos });
+  }
+
+  anularDte(datos: { ventaId: string; motivo: string; autorizadoPor: string; devolucion: boolean }) {
+    return this.llamar<{ ok: boolean; sello?: string | null }>('POST', '/dte/anular', datos);
+  }
+
+  cambiarClave(datos: { usuario: string; actual: string; nueva: string }) {
+    return this.llamar<unknown>('POST', '/sync/clave', datos);
+  }
+
+  comandoEjecutado(id: string) {
+    return this.llamar<unknown>('POST', `/sync/comandos/${encodeURIComponent(id)}/ejecutado`, {});
   }
 }
 
@@ -180,5 +246,24 @@ export class CentralSimulable implements ClienteCentral {
 
   sincronizarCamaras(l: { id: string; camara: string; placa: string; momento: string }[]) {
     return this.real.sincronizarCamaras?.(l) ?? Promise.resolve();
+  }
+
+  sincronizarEventos(e: EventoControl[]) {
+    return this.real.sincronizarEventos?.(e) ?? Promise.resolve();
+  }
+
+  async anularDte(d: { ventaId: string; motivo: string; autorizadoPor: string; devolucion: boolean }) {
+    this.revisar();
+    if (!this.real.anularDte) throw new SinConexion('La central no admite anulaciones');
+    return this.real.anularDte(d);
+  }
+
+  cambiarClave(d: { usuario: string; actual: string; nueva: string }) {
+    if (!this.real.cambiarClave) return Promise.reject(new SinConexion('Sin conexión'));
+    return this.real.cambiarClave(d);
+  }
+
+  comandoEjecutado(id: string) {
+    return this.real.comandoEjecutado?.(id) ?? Promise.resolve();
   }
 }

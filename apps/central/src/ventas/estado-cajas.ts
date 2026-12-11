@@ -6,6 +6,7 @@ import { CajaActual, CajaGuard } from '../comun/auth';
 import { ZodPipe } from '../comun/zod.pipe';
 import type { Caja } from '../config';
 import { POOL } from '../db/db';
+import { comandosPendientes } from '../operacion/operacion.controller';
 
 export interface DatosEstadoCaja {
   turno: { cajero: string; abiertoEn: string; documentos: number; total: number } | null;
@@ -13,6 +14,8 @@ export interface DatosEstadoCaja {
   vehiculosDentro: number;
   /** Placas con boleto que aún no salen: el control de fugas no las cuenta. */
   placasDentro: string[];
+  /** Momento de emisión del DTE en contingencia más antiguo en cola (plazo de 72 h). */
+  contingenciaDesde?: string | null;
 }
 
 export interface EstadoCaja {
@@ -64,6 +67,7 @@ const EstadoSchema = z.object({
   colaContingencia: z.number().int().min(0),
   vehiculosDentro: z.number().int().min(0),
   placasDentro: z.array(z.string().max(12)).max(5000).default([]),
+  contingenciaDesde: z.string().datetime({ offset: true }).nullable().optional(),
 });
 const BitacoraSchema = z.object({
   entradas: z.array(z.object({ id: z.string().min(1).max(80), momento: z.string().datetime({ offset: true }), usuario: z.string().max(120), accion: z.string().max(500) })).max(500),
@@ -80,13 +84,15 @@ export class SyncCajaController {
     private readonly estados: EstadoCajasRepository,
     private readonly bitacora: BitacoraRepository,
     private readonly camaras: CamarasRepository,
+    @Inject(POOL) private readonly pool: Pool,
   ) {}
 
   @Post('estado')
   @HttpCode(200)
   async estado(@CajaActual() caja: Caja, @Body(new ZodPipe(EstadoSchema)) b: DatosEstadoCaja) {
     await this.estados.guardar(caja, b);
-    return { ok: true };
+    // La respuesta lleva las órdenes del panel para esta caja (por ejemplo, cerrar un turno olvidado).
+    return { ok: true, comandos: await comandosPendientes(this.pool, caja.id) };
   }
 
   @Post('bitacora')

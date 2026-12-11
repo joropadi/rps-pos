@@ -56,6 +56,27 @@ CREATE TABLE IF NOT EXISTS bitacora (
   usuario TEXT NOT NULL,
   accion TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS movimientos (
+  id TEXT PRIMARY KEY,
+  turno_id TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  monto_c INTEGER NOT NULL,
+  concepto TEXT NOT NULL,
+  usuario TEXT NOT NULL,
+  autorizado_por TEXT,
+  momento TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS movimientos_turno ON movimientos (turno_id);
+CREATE TABLE IF NOT EXISTS eventos (
+  id TEXT PRIMARY KEY,
+  tipo TEXT NOT NULL,
+  momento TEXT NOT NULL,
+  usuario TEXT NOT NULL,
+  autorizado_por TEXT,
+  monto_c INTEGER,
+  detalle TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS camaras (
   id TEXT PRIMARY KEY,
   camara TEXT NOT NULL,
@@ -77,6 +98,24 @@ export function abrirDb(ruta: string): Db {
     // Pago con tarjeta: forma de pago y datos del voucher (nunca el número completo de la tarjeta).
     "ALTER TABLE ventas ADD COLUMN forma_pago TEXT NOT NULL DEFAULT 'efectivo'",
     'ALTER TABLE ventas ADD COLUMN tarjeta TEXT',
+    // Operación diaria: dueño del turno, arqueo, fondo que queda, justificación y cierre remoto.
+    'ALTER TABLE turnos ADD COLUMN usuario TEXT',
+    'ALTER TABLE turnos ADD COLUMN fondo_queda_c INTEGER',
+    'ALTER TABLE turnos ADD COLUMN arqueo TEXT',
+    'ALTER TABLE turnos ADD COLUMN justificacion TEXT',
+    'ALTER TABLE turnos ADD COLUMN cerrado_por TEXT',
+    // Boletos anulados, depurados o corregidos; abonados.
+    'ALTER TABLE boletos ADD COLUMN motivo TEXT',
+    'ALTER TABLE boletos ADD COLUMN autorizado_por TEXT',
+    'ALTER TABLE boletos ADD COLUMN abonado TEXT',
+    // Ventas: descuento, crédito fiscal, pago mixto y anulación.
+    'ALTER TABLE ventas ADD COLUMN subtotal_c INTEGER',
+    'ALTER TABLE ventas ADD COLUMN descuento TEXT',
+    "ALTER TABLE ventas ADD COLUMN tipo_dte TEXT NOT NULL DEFAULT '01'",
+    'ALTER TABLE ventas ADD COLUMN cliente TEXT',
+    'ALTER TABLE ventas ADD COLUMN monto_tarjeta_c INTEGER',
+    'ALTER TABLE ventas ADD COLUMN anulada INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE ventas ADD COLUMN anulacion TEXT',
   ]) {
     try {
       db.exec(alter);

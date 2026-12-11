@@ -16,7 +16,26 @@ export const VentaSchema = z
     salida: isoConZona,
     boletoPerdido: z.boolean().default(false),
     total: dinero,
-    formaPago: z.enum(['efectivo', 'tarjeta_credito', 'tarjeta_debito', 'tarjeta', 'transferencia']).default('efectivo'),
+    formaPago: z.enum(['efectivo', 'tarjeta_credito', 'tarjeta_debito', 'mixto', 'tarjeta', 'transferencia']).default('efectivo'),
+    /** Pago mixto: la parte cobrada con tarjeta; el resto es efectivo. */
+    montoTarjeta: dinero.optional(),
+    /** Total antes del descuento. */
+    subtotal: dinero.optional(),
+    descuento: z
+      .object({
+        tipo: z.enum(['convenio', 'cortesia', 'abonado']),
+        convenioId: z.string().uuid().optional(),
+        nombre: z.string().max(120),
+        monto: dinero,
+        motivo: z.string().max(200).optional(),
+        autorizadoPor: z.string().max(120).optional(),
+      })
+      .optional(),
+    /** 01 factura a consumidor final; 03 crédito fiscal a un cliente con NRC. */
+    tipoDte: z.enum(['01', '03']).default('01'),
+    clienteId: z.string().uuid().optional(),
+    /** Cobro en cero (cortesía o abonado): no lleva DTE. */
+    sinDte: z.boolean().default(false),
     /** Voucher del terminal de tarjetas: nunca el número completo. */
     tarjeta: z
       .object({
@@ -36,10 +55,13 @@ export const VentaSchema = z
       .optional(),
   })
   .refine((v) => Date.parse(v.salida) >= Date.parse(v.entrada), { message: 'La salida es anterior a la entrada', path: ['salida'] })
-  .refine((v) => !v.formaPago.startsWith('tarjeta_') || v.tarjeta, { message: 'Falta el voucher de la tarjeta', path: ['tarjeta'] });
+  .refine((v) => !(v.formaPago.startsWith('tarjeta_') || v.formaPago === 'mixto') || v.tarjeta, { message: 'Falta el voucher de la tarjeta', path: ['tarjeta'] })
+  .refine((v) => v.formaPago !== 'mixto' || (v.montoTarjeta !== undefined && v.montoTarjeta > 0 && v.montoTarjeta < v.total), { message: 'En pago mixto, la parte con tarjeta debe ser menor que el total', path: ['montoTarjeta'] })
+  .refine((v) => v.tipoDte !== '03' || v.clienteId, { message: 'El crédito fiscal necesita el cliente', path: ['clienteId'] })
+  .refine((v) => !v.sinDte || v.total === 0, { message: 'Solo un cobro en cero va sin DTE', path: ['sinDte'] });
 
 /** Código de forma de pago de Hacienda (CAT-017). */
-export const CODIGO_FORMA_PAGO: Record<string, string> = { efectivo: '01', tarjeta_debito: '02', tarjeta_credito: '03', tarjeta: '03', transferencia: '05' };
+export const CODIGO_FORMA_PAGO: Record<string, string> = { efectivo: '01', tarjeta_debito: '02', tarjeta_credito: '03', tarjeta: '03', transferencia: '05', mixto: '99' };
 
 export const LoteVentasSchema = z.object({
   ventas: z.array(VentaSchema).min(1).max(500),

@@ -1,12 +1,13 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
-import { calcularCobro, desglosarIva, tarifaVigente } from '@rps/tarifas';
 import { TarifasRepository } from '../admin/administracion';
+import { OficinaRepository } from '../oficina/oficina';
+import { ReglasRepository } from '../operacion/reglas';
+import { preparar } from './preparar';
 import { CajaActual, CajaGuard } from '../comun/auth';
-import { fechaOperacion } from '../comun/fechas';
 import { ZodPipe } from '../comun/zod.pipe';
 import { PARQUEOS, type Caja } from '../config';
 import { LoteVentasSchema, type LoteVentas } from './ventas.schema';
-import { VentasRepository, type VentaRegistro } from './ventas.repository';
+import { VentasRepository } from './ventas.repository';
 
 export interface RespuestaSync {
   recibidas: number;
@@ -22,6 +23,8 @@ export class SyncController {
   constructor(
     private readonly ventas: VentasRepository,
     private readonly tarifas: TarifasRepository,
+    private readonly reglas: ReglasRepository,
+    private readonly oficina: OficinaRepository,
   ) {}
 
   /**
@@ -32,47 +35,14 @@ export class SyncController {
   @HttpCode(200)
   async recibir(@CajaActual() caja: Caja, @Body(new ZodPipe(LoteVentasSchema)) lote: LoteVentas): Promise<RespuestaSync> {
     const parqueo = PARQUEOS[caja.parqueoId]!;
-    const apertura = Number(parqueo.horario.abre.slice(0, 2));
     const observadas: RespuestaSync['observadas'] = [];
-    const versiones = await this.tarifas.versiones(caja.parqueoId);
-
-    const registros: VentaRegistro[] = lote.ventas.map((v) => {
-      // Cada boleto se verifica con la tabla vigente a su hora de entrada.
-      const calculado = calcularCobro({
-        tipo: v.tipo,
-        entrada: v.entrada,
-        salida: v.salida,
-        boletoPerdido: v.boletoPerdido,
-        horario: parqueo.horario,
-        tabla: tarifaVigente(versiones, v.entrada),
-      }).total;
-      const observada = Math.round(calculado * 100) !== Math.round(v.total * 100);
-      if (observada) observadas.push({ id: v.id, total: v.total, totalCalculado: calculado });
-      const { gravada, iva } = desglosarIva(v.total);
-      return {
-        id: v.id,
-        parqueoId: parqueo.id,
-        cajaId: caja.id,
-        boleto: v.boleto,
-        placa: v.placa.toUpperCase(),
-        tipo: v.tipo,
-        entrada: v.entrada,
-        salida: v.salida,
-        fechaOperacion: fechaOperacion(v.salida, apertura),
-        boletoPerdido: v.boletoPerdido,
-        total: v.total,
-        gravada,
-        iva,
-        totalCalculado: calculado,
-        observada,
-        formaPago: v.formaPago,
-        tarjeta: v.tarjeta ?? null,
-        cajero: v.cajero,
-        dteNumeroControl: v.dte?.numeroControl ?? null,
-        dteCodigoGeneracion: v.dte?.codigoGeneracion ?? null,
-        dteSello: v.dte?.sello ?? null,
-        dteEstado: v.dte?.estado ?? 'pendiente',
-      };
+    const [versiones, eventos, convenios, clientes] = await Promise.all([this.tarifas.versiones(caja.parqueoId), this.reglas.eventos(), this.reglas.convenios(), this.oficina.clientes()]);
+    const ctx = { versiones, eventos, convenios, clientes: new Map(clientes.map((c) => [c.id, c])) };
+    // Cada cobro se verifica con la tabla vigente a su entrada, el evento del día y el descuento declarado.
+    const registros = lote.ventas.map((v) => {
+      const { registro } = preparar(parqueo, caja, v, ctx);
+      if (registro.observada) observadas.push({ id: v.id, total: v.total, totalCalculado: registro.totalCalculado });
+      return registro;
     });
 
     const nuevas = await this.ventas.guardar(registros);

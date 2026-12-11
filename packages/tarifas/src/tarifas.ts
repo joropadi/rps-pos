@@ -66,7 +66,7 @@ export interface SolicitudCobro {
   tabla: TablaTarifas;
 }
 
-export type CodigoLinea = 'hora_diurna' | 'hora_nocturna' | 'nocturnidad' | 'boleto_perdido';
+export type CodigoLinea = 'hora_diurna' | 'hora_nocturna' | 'nocturnidad' | 'boleto_perdido' | 'evento' | 'descuento';
 
 export interface LineaCobro {
   codigo: CodigoLinea;

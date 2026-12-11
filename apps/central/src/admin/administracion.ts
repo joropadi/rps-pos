@@ -4,7 +4,11 @@ import type { Pool } from 'pg';
 import { TARIFAS_RPS_2026, type TablaTarifas, type VersionTarifas } from '@rps/tarifas';
 import { POOL } from '../db/db';
 
-export const ROLES = ['Administrador', 'Cajero', 'Facturación oficina', 'Consulta'] as const;
+export const ROLES = ['Administrador', 'Supervisor', 'Cajero', 'Facturación oficina', 'Consulta'] as const;
+
+/** Intentos fallidos antes de bloquear, y minutos de bloqueo. */
+export const MAX_INTENTOS = 5;
+export const MINUTOS_BLOQUEO = 15;
 export type Rol = (typeof ROLES)[number];
 
 export interface Usuario {
@@ -14,6 +18,9 @@ export interface Usuario {
   /** Parqueos donde puede trabajar; null es todos los parqueos. */
   parqueos: string[] | null;
   activo: boolean;
+  /** Debe cambiar su contraseña al entrar (usuario nuevo o contraseña restablecida). */
+  debeCambiar: boolean;
+  bloqueadoHasta: string | null;
   creadoEn: string;
 }
 
@@ -70,6 +77,8 @@ export class UsuariosRepository {
       rol: x.rol as Rol,
       parqueos: leerParqueos(x.parqueos as string | null, x.parqueo_id as string | null),
       activo: Boolean(x.activo),
+      debeCambiar: Boolean(x.debe_cambiar),
+      bloqueadoHasta: x.bloqueado_hasta && new Date(x.bloqueado_hasta as string).getTime() > Date.now() ? iso(x.bloqueado_hasta) : null,
       creadoEn: iso(x.creado_en),
       sal: String(x.sal),
       hash: String(x.hash),
@@ -91,14 +100,43 @@ export class UsuariosRepository {
   }
 
   /** Verifica usuario y contraseña; un usuario dado de baja no entra. */
-  async verificar(usuario: string, clave: string): Promise<{ usuario: Usuario | null; motivo?: 'baja' }> {
+  /**
+   * Verifica usuario y contraseña. Un usuario dado de baja no entra; tras MAX_INTENTOS fallidos
+   * queda bloqueado MINUTOS_BLOQUEO minutos.
+   */
+  async verificar(usuario: string, clave: string): Promise<{ usuario: Usuario | null; motivo?: 'baja' | 'bloqueado' | 'clave'; bloqueadoHasta?: string }> {
     const u = await this.buscar(usuario);
     const calculado = scryptSync(clave, u?.sal ?? 'sal-ficticia', 32);
-    if (!u) return { usuario: null };
+    if (!u) return { usuario: null, motivo: 'clave' };
+    if (u.bloqueadoHasta) return { usuario: null, motivo: 'bloqueado', bloqueadoHasta: u.bloqueadoHasta };
     const guardado = Buffer.from(u.hash, 'hex');
-    if (guardado.length !== calculado.length || !timingSafeEqual(guardado, calculado)) return { usuario: null };
+    if (guardado.length !== calculado.length || !timingSafeEqual(guardado, calculado)) {
+      const r = await this.pool.query('UPDATE usuarios SET intentos_fallidos = intentos_fallidos + 1 WHERE usuario = $1 RETURNING intentos_fallidos', [u.usuario]);
+      if (Number(r.rows[0]?.intentos_fallidos) >= MAX_INTENTOS) {
+        const hasta = new Date(Date.now() + MINUTOS_BLOQUEO * 60_000).toISOString();
+        await this.pool.query('UPDATE usuarios SET bloqueado_hasta = $2, intentos_fallidos = 0 WHERE usuario = $1', [u.usuario, hasta]);
+        return { usuario: null, motivo: 'bloqueado', bloqueadoHasta: hasta };
+      }
+      return { usuario: null, motivo: 'clave' };
+    }
+    if (!u.activo) return { usuario: null, motivo: 'baja' };
+    await this.pool.query('UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE usuario = $1', [u.usuario]);
     const { sal: _s, hash: _h, ...publico } = u;
-    return u.activo ? { usuario: publico } : { usuario: null, motivo: 'baja' };
+    return { usuario: publico };
+  }
+
+  /** Cambio de contraseña por el propio usuario: valida la actual y quita la obligación de cambiarla. */
+  async cambiarClavePropia(usuario: string, actual: string, nueva: string): Promise<{ ok: boolean; motivo?: string }> {
+    const v = await this.verificar(usuario, actual);
+    if (!v.usuario) return { ok: false, motivo: v.motivo === 'bloqueado' ? 'Usuario bloqueado por intentos fallidos.' : 'La contraseña actual no es correcta.' };
+    if (actual === nueva) return { ok: false, motivo: 'La contraseña nueva debe ser distinta de la actual.' };
+    const { sal, hash } = hashClave(nueva);
+    await this.pool.query('UPDATE usuarios SET sal = $2, hash = $3, debe_cambiar = FALSE, actualizado_en = NOW() WHERE usuario = $1', [v.usuario.usuario, sal, hash]);
+    return { ok: true };
+  }
+
+  async desbloquear(usuario: string): Promise<void> {
+    await this.pool.query('UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE usuario = $1', [usuario]);
   }
 
   async crear(d: { usuario?: string; nombre: string; rol: Rol; parqueos: string[] | null; clave: string }): Promise<Usuario> {
@@ -106,7 +144,7 @@ export class UsuariosRepository {
     const usuario = d.usuario?.trim().toLowerCase() || proponerUsuario(d.nombre, existentes);
     if (existentes.has(usuario)) throw new Error(`El usuario ${usuario} ya existe`);
     const { sal, hash } = hashClave(d.clave);
-    await this.pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, parqueos, sal, hash) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+    await this.pool.query('INSERT INTO usuarios (usuario, nombre, rol, parqueo_id, parqueos, sal, hash, debe_cambiar) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)', [
       usuario,
       d.nombre.trim(),
       d.rol,
@@ -125,11 +163,18 @@ export class UsuariosRepository {
     const { sal, hash } = d.clave ? hashClave(d.clave) : actual;
     const parqueos = d.parqueos === undefined ? actual.parqueos : d.parqueos;
     await this.pool.query(
-      'UPDATE usuarios SET nombre = $2, rol = $3, parqueo_id = $4, parqueos = $5, activo = $6, sal = $7, hash = $8, actualizado_en = NOW() WHERE usuario = $1',
-      [actual.usuario, d.nombre?.trim() ?? actual.nombre, d.rol ?? actual.rol, parqueos?.[0] ?? null, guardarParqueos(parqueos), d.activo ?? actual.activo, sal, hash],
+      'UPDATE usuarios SET nombre = $2, rol = $3, parqueo_id = $4, parqueos = $5, activo = $6, sal = $7, hash = $8, debe_cambiar = $9, actualizado_en = NOW() WHERE usuario = $1',
+      [actual.usuario, d.nombre?.trim() ?? actual.nombre, d.rol ?? actual.rol, parqueos?.[0] ?? null, guardarParqueos(parqueos), d.activo ?? actual.activo, sal, hash, d.clave ? true : actual.debeCambiar],
     );
+    // Restablecer la contraseña o reactivar también quita el bloqueo por intentos.
+    if (d.clave || d.activo) await this.desbloquear(actual.usuario);
     const { sal: _s, hash: _h, ...u } = (await this.buscar(actual.usuario))!;
     return u;
+  }
+
+  /** Solo para la demo: usuarios con contraseña conocida que no deben pedir cambio. */
+  async marcarSinCambio(usuario: string): Promise<void> {
+    await this.pool.query('UPDATE usuarios SET debe_cambiar = FALSE WHERE usuario = $1', [usuario]);
   }
 
   async cuantosAdministradoresActivos(): Promise<number> {

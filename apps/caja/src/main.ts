@@ -72,10 +72,10 @@ async function iniciar() {
   const carpetaRespaldos = process.env.RESPALDOS_DIR ?? './respaldos';
 
   const app = crearServidor(caja, crearImpresora(process.env.IMPRESORA ?? 'archivo:./impresiones.txt'), {
-    pinAdmin: requerida('PIN_ADMIN'),
     tokenCamara: requerida('TOKEN_CAMARA'),
     usuarios,
     secretoSesion: requerida('SECRETO_QR'),
+    central,
     alCerrar: () => respaldar(db, carpetaRespaldos),
     demo: demo ? { central: demo, claveUsuarios: process.env.CLAVE_DEMO ?? '' } : undefined,
   });
@@ -92,6 +92,7 @@ async function iniciar() {
       const turnos = await caja.sincronizarTurnos();
       const bitacora = await caja.sincronizarBitacora();
       const lecturas = await caja.sincronizarCamaras();
+      await caja.sincronizarEventos();
       await caja.enviarEstado();
       if (selladas || enviadas || turnos) console.log(`Sincronización: ${selladas} DTE de contingencia, ${enviadas} ventas, ${turnos} cierres, ${bitacora} bitácora, ${lecturas} cámara`);
     } catch (e) {
