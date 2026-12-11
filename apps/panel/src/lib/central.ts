@@ -32,7 +32,16 @@ export interface Resumen {
 
 export interface Fugas {
   lecturasEntrada: number;
-  casos: { parqueo: Parqueo; placa: string; entrada: string; salida: string | null; resultado: 'Salió sin pagar' | 'Error de lectura de placa' | 'Pendiente de revisión'; placaBoleto: string | null }[];
+  casos: {
+    parqueo: Parqueo;
+    placa: string;
+    entrada: string;
+    salida: string | null;
+    resultado: 'Salió sin pagar' | 'Error de lectura de placa' | 'Pendiente de revisión';
+    placaBoleto: string | null;
+    clave: string;
+    caso: { estado: string; resultado: string | null; comentario: string | null; actualizadoPor: string; actualizadoEn: string } | null;
+  }[];
 }
 
 export interface Ocupacion {
@@ -65,6 +74,13 @@ export interface Cierres {
     diferencia: number;
     contingenciaTraspasada: number;
     autorizadoPor: string | null;
+    retiros?: number;
+    fondoQueda?: number | null;
+    justificacion?: string | null;
+    cerradoPor?: string | null;
+    revisionEstado?: 'no_requiere' | 'pendiente' | 'aprobado' | 'observado';
+    revisadoPor?: string | null;
+    comentarioRevision?: string | null;
   }[];
 }
 
@@ -97,7 +113,7 @@ async function quien(): Promise<string> {
   }
 }
 
-export async function llamar<T>(ruta: string, opciones: { metodo?: 'GET' | 'POST' | 'PATCH'; cuerpo?: unknown; usuario?: string } = {}): Promise<T> {
+export async function llamar<T>(ruta: string, opciones: { metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; cuerpo?: unknown; usuario?: string } = {}): Promise<T> {
   const url = process.env.CENTRAL_URL;
   const clave = process.env.CENTRAL_ADMIN_KEY;
   if (!url || !clave) throw new ErrorCentral('Faltan CENTRAL_URL o CENTRAL_ADMIN_KEY en la configuración del panel.');

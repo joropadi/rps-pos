@@ -5,6 +5,7 @@ import { calcularCobro, type HorarioParqueo, type ResultadoCobro, type TablaTari
 import { obtenerSesion, puedeVer, type Seccion } from '@/lib/acceso';
 import { admin, oficina, type Cliente, type Documento, type Rol, type TipoDocumento } from '@/lib/admin';
 import { ErrorCentral } from '@/lib/central';
+import { operacion, type Abono, type Anexo, type Convenio, type EventoTarifa } from '@/lib/operacion';
 
 export type Resultado<T = undefined> = { ok: true; datos?: T; mensaje?: string } | { ok: false; error: string };
 
@@ -30,9 +31,9 @@ export async function crearUsuario(d: { nombre: string; usuario?: string; rol: R
   return con('usuarios', () => admin.crearUsuario(d), '/usuarios', (u) => `Usuario ${u.usuario} creado.`);
 }
 
-export async function cambiarUsuario(usuario: string, d: { nombre?: string; rol?: Rol; parqueos?: string[] | null; activo?: boolean; clave?: string }) {
+export async function cambiarUsuario(usuario: string, d: { nombre?: string; rol?: Rol; parqueos?: string[] | null; activo?: boolean; clave?: string; desbloquear?: boolean }) {
   return con('usuarios', () => admin.cambiarUsuario(usuario, d), '/usuarios', (u) =>
-    d.activo === false ? `${u.nombre} dado de baja.` : d.activo === true ? `${u.nombre} reactivado.` : d.clave ? `Contraseña de ${u.usuario} restablecida.` : `${u.nombre} actualizado.`,
+    d.desbloquear ? `${u.nombre} desbloqueado.` : d.activo === false ? `${u.nombre} dado de baja.` : d.activo === true ? `${u.nombre} reactivado.` : d.clave ? `Contraseña de ${u.usuario} restablecida; deberá cambiarla al entrar.` : `${u.nombre} actualizado.`,
   );
 }
 
@@ -126,4 +127,94 @@ export async function emitirDocumento(d: { tipo: TipoDocumento; parqueoId: strin
 
 export async function transmitirDocumentos() {
   return con('documentos', () => oficina.transmitir(), '/documentos', (r) => (r.transmitidos ? `${r.transmitidos} documentos transmitidos y sellados.` : 'No hay documentos pendientes.'));
+}
+
+// ---------- convenios, eventos y abonos ----------
+
+export async function guardarConvenio(d: Omit<Convenio, 'id'>, id?: string) {
+  return con('reglas', () => operacion.guardarConvenio(d, id), '/reglas', (c) => `Convenio ${c.nombre} ${id ? 'actualizado' : 'creado'}. Las cajas lo reciben en unos minutos.`);
+}
+
+export async function guardarEvento(d: Omit<EventoTarifa, 'id' | 'creadoPor'>, id?: string) {
+  return con('reglas', () => operacion.guardarEvento(d, id), '/reglas', (e) => `Tarifa especial ${e.nombre} ${id ? 'actualizada' : 'creada'}.`);
+}
+
+export async function guardarAbono(d: Omit<Abono, 'id' | 'cliente' | 'facturado'>, id?: string) {
+  return con('abonos', () => operacion.guardarAbono(d, id), '/abonos', (a) => `Abono ${id ? 'actualizado' : 'creado'}: ${a.placas.length} placa(s), ${a.espacios} espacio(s).`);
+}
+
+export async function facturarAbonos(periodo: string, abonos: string[] | null) {
+  return con('abonos', () => operacion.facturarAbonos(periodo, abonos), '/abonos', (r) =>
+    `${r.emitidos.length} documento(s) emitido(s)${r.emitidos.length ? ` por $${r.emitidos.reduce((a, d) => a + d.total, 0).toFixed(2)}` : ''}.${r.omitidos.length ? ` Omitidos: ${r.omitidos.map((o) => o.motivo).join('; ')}.` : ''}`,
+  );
+}
+
+// ---------- cajas ----------
+
+export async function cerrarTurnoRemoto(cajaId: string) {
+  return con('salud', () => operacion.cerrarTurnoRemoto(cajaId), '/salud', () => `Orden enviada: la caja ${cajaId} cerrará el turno en su próxima sincronización (menos de un minuto si está en línea). El cierre queda pendiente de revisión y arqueo.`);
+}
+
+// ---------- cierre diario ----------
+
+export async function registrarDeposito(d: { parqueoId: string; fecha: string; banco: string; cuenta: string; boleta: string; monto: number; fechaDeposito: string }) {
+  return con('cierre-diario', () => operacion.deposito(d), '/cierre-diario', () => `Depósito de $${d.monto.toFixed(2)} registrado.`);
+}
+
+export async function registrarLote(d: { parqueoId: string; fecha: string; terminal: string; lote: string; monto: number }) {
+  return con('cierre-diario', () => operacion.lote(d), '/cierre-diario', () => `Cierre de lote ${d.lote} registrado.`);
+}
+
+export async function eliminarRegistro(tipo: 'depositos' | 'lotes', id: string) {
+  return con('cierre-diario', () => operacion.eliminar(tipo, id), '/cierre-diario', () => 'Registro eliminado.');
+}
+
+export async function aprobarJornada(d: { parqueoId: string; fecha: string; comentario?: string }) {
+  return con('cierre-diario', () => operacion.aprobar(d), '/cierre-diario', (j) => `Cierre diario de ${j.parqueo.nombre} del ${d.fecha} aprobado.`);
+}
+
+export async function reabrirJornada(d: { parqueoId: string; fecha: string; motivo: string }) {
+  return con('cierre-diario', () => operacion.reabrir(d), '/cierre-diario', (j) => `Cierre diario de ${j.parqueo.nombre} reabierto.`);
+}
+
+export async function revisarTurno(id: string, d: { estado: 'aprobado' | 'observado'; comentario?: string }) {
+  return con('cierre-diario', () => operacion.revisarTurno(id, d), '/cierre-diario', () => (d.estado === 'aprobado' ? 'Cierre de caja aprobado.' : 'Cierre de caja observado.'));
+}
+
+// ---------- mensual ----------
+
+export async function cerrarPeriodo(periodo: string, d: { forzar?: boolean; motivo?: string }) {
+  return con('mensual', () => operacion.cerrarPeriodo(periodo, d), '/mensual', () => `Período ${periodo} cerrado. Ya no se pueden emitir ni cambiar documentos ni cierres de ese mes.`);
+}
+
+export async function reabrirPeriodo(periodo: string, motivo: string) {
+  return con('mensual', () => operacion.reabrirPeriodo(periodo, motivo), '/mensual', () => `Período ${periodo} reabierto.`);
+}
+
+export async function guardarCuentas(c: Record<string, { cuenta: string; nombre: string }>) {
+  return con('mensual', () => operacion.guardarCuentas(c), '/mensual', () => 'Cuentas contables guardadas.');
+}
+
+export async function anexoCsv(periodo: string, tipo: Anexo, parqueo?: string) {
+  return con('mensual', () => operacion.anexo(periodo, tipo, parqueo), '/mensual');
+}
+
+// ---------- cuentas por cobrar ----------
+
+export async function registrarCobro(d: { documentoId: string; fecha: string; monto: number; forma: string; referencia: string }) {
+  return con('cobros', () => operacion.registrarCobro(d), '/cobros', (r) => `Pago registrado al ${r.numeroControl} de ${r.cliente}. Saldo: $${r.saldo.toFixed(2)}.`);
+}
+
+export async function verCobros(documentoId: string) {
+  return con('cobros', async () => (await operacion.cobros(documentoId)).cobros, '/cobros');
+}
+
+// ---------- alertas y fugas ----------
+
+export async function atenderAlerta(id: string, comentario: string) {
+  return con('alertas', () => operacion.atenderAlerta(id, comentario), '/alertas', () => 'Alerta marcada como atendida.');
+}
+
+export async function guardarCasoFuga(d: { clave: string; estado: string; resultado: string | null; comentario: string | null }) {
+  return con('fugas', () => operacion.casoFuga(d), '/fugas', () => 'Seguimiento guardado.');
 }

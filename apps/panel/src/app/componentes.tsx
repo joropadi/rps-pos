@@ -217,12 +217,21 @@ const ICONOS: Record<string, string> = {
   usuarios: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6"/>',
   parqueos: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M10 17V8h3a2.5 2.5 0 0 1 0 5h-3"/>',
   bitacora: '<path d="M12 8v4l3 3"/><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  'cierre-diario': '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 15l3 3 5-6"/>',
+  alertas: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  abonos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  cobros: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
+  mensual: '<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11M14 13h3M14 16h3"/>',
+  control: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  reglas: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M14 10l-4 4"/>',
 };
 
 const MENU = [
-  ['Oficina', [['factura', 'Facturación detallada'], ['documentos', 'Documentos emitidos'], ['clientes', 'Clientes']]],
-  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['cierres', 'Cierres de caja'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas']]],
-  ['Administración', [['tarifas', 'Tarifas'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
+  ['Operación diaria', [['cierre-diario', 'Cierre diario'], ['cierres', 'Cierres de caja'], ['alertas', 'Alertas']]],
+  ['Oficina', [['factura', 'Facturación detallada'], ['documentos', 'Documentos emitidos'], ['clientes', 'Clientes'], ['abonos', 'Abonados'], ['cobros', 'Cuentas por cobrar']]],
+  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas']]],
+  ['Mensual', [['mensual', 'Cierre mensual e IVA'], ['control', 'Control de operación']]],
+  ['Administración', [['tarifas', 'Tarifas'], ['reglas', 'Convenios y eventos'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
 ] as const;
 
 export function Menu({ permitidas }: { permitidas: string[] }) {

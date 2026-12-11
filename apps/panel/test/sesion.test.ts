@@ -50,3 +50,10 @@ describe('sesión con rol', () => {
     expect(verificarToken(cajero, SECRETO, 1001)).toBeNull();
   });
 });
+
+describe('supervisor y cambio de contraseña', () => {
+  it('acepta el rol Supervisor y conserva la marca de cambio de contraseña', () => {
+    const t = crearToken({ usuario: 'sgomez', nombre: 'Sandra Gómez', rol: 'Supervisor', parqueoId: null, debeCambiar: true }, SECRETO, 1000);
+    expect(verificarToken(t, SECRETO, 1001)).toMatchObject({ rol: 'Supervisor', debeCambiar: true });
+  });
+});

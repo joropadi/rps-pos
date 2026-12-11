@@ -2,8 +2,8 @@ import 'server-only';
 import type { HorarioParqueo, TablaTarifas } from '@rps/tarifas';
 import { llamar } from './central';
 
-export type Rol = 'Administrador' | 'Cajero' | 'Facturación oficina' | 'Consulta';
-export const ROLES: Rol[] = ['Cajero', 'Facturación oficina', 'Consulta', 'Administrador'];
+export type Rol = 'Administrador' | 'Supervisor' | 'Cajero' | 'Facturación oficina' | 'Consulta';
+export const ROLES: Rol[] = ['Cajero', 'Supervisor', 'Facturación oficina', 'Consulta', 'Administrador'];
 
 export interface Usuario {
   usuario: string;
@@ -13,6 +13,10 @@ export interface Usuario {
   parqueos: string[] | null;
   activo: boolean;
   creadoEn: string;
+  /** Debe cambiar la contraseña en su próximo ingreso. */
+  debeCambiar?: boolean;
+  /** Bloqueado por intentos fallidos hasta esta hora. */
+  bloqueadoHasta?: string | null;
 }
 
 export interface VersionTarifa {
@@ -104,7 +108,7 @@ const q = (o: Record<string, string | undefined>) => new URLSearchParams(Object.
 export const admin = {
   usuarios: () => llamar<{ usuarios: Usuario[] }>('/admin/usuarios'),
   crearUsuario: (d: { nombre: string; usuario?: string; rol: Rol; parqueos: string[] | null; clave: string }) => llamar<Usuario>('/admin/usuarios', { metodo: 'POST', cuerpo: d }),
-  cambiarUsuario: (usuario: string, d: Partial<Pick<Usuario, 'nombre' | 'rol' | 'parqueos' | 'activo'>> & { clave?: string }) =>
+  cambiarUsuario: (usuario: string, d: Partial<Pick<Usuario, 'nombre' | 'rol' | 'parqueos' | 'activo'>> & { clave?: string; desbloquear?: boolean }) =>
     llamar<Usuario>(`/admin/usuarios/${encodeURIComponent(usuario)}`, { metodo: 'PATCH', cuerpo: d }),
   tarifas: (parqueo?: string) =>
     llamar<{

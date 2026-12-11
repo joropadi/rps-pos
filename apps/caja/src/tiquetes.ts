@@ -285,7 +285,10 @@ export function tiqueteCorte(e: DatosEmisor, c: Corte): Tiquete {
     separador,
     linea('Fondo de caja', money(c.fondoC)),
     linea('+ Efectivo de ventas', money(c.efectivoC ?? 0)),
-    ...(c.anuladas?.cantidad ? [linea('+ Efectivo de ventas anuladas', money(c.esperadoC - c.fondoC - (c.efectivoC ?? 0) - (c.ingresosC ?? 0) + (c.egresosC ?? 0) + (c.retirosC ?? 0) + (c.devolucionesC ?? 0)))] : []),
+    ...((() => {
+      const anuladasC = c.esperadoC - c.fondoC - (c.efectivoC ?? 0) - (c.ingresosC ?? 0) + (c.egresosC ?? 0) + (c.retirosC ?? 0) + (c.devolucionesC ?? 0);
+      return anuladasC ? [linea('+ Efectivo de ventas anuladas', money(anuladasC))] : [];
+    })()),
     ...(c.ingresosC ? [linea('+ Ingresos', money(c.ingresosC))] : []),
     ...(c.egresosC ? [linea('- Egresos', money(c.egresosC))] : []),
     ...(c.retirosC ? [linea('- Retiros parciales', money(c.retirosC))] : []),

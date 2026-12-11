@@ -24,6 +24,7 @@ export default async function LayoutPanel({ children }: { children: ReactNode })
           </span>
         </div>
         <BotonTema />
+        <a className="sw" href="/cuenta" style={{ textDecoration: 'none' }}>Mi contraseña</a>
         <form action={cerrarSesion}>
           <button className="sw" type="submit">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">

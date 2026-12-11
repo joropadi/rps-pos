@@ -68,3 +68,18 @@ export const consulta = (f: Filtro) =>
 /** Parámetros de la URL del panel para un filtro (se usan en enlaces de descarga). */
 export const parametrosPanel = (f: Filtro) =>
   new URLSearchParams({ periodo: f.periodo, parqueo: f.parqueo, ...(f.cajero ? { cajero: f.cajero } : {}) });
+
+/** Últimos meses para los reportes mensuales: el actual primero. */
+export function opcionesMes(ahora = new Date(), cantidad = 13): OpcionPeriodo[] {
+  const [a, m] = hoyLocal(ahora).split('-').map(Number) as [number, number];
+  return Array.from({ length: cantidad }, (_, i) => {
+    const d = new Date(Date.UTC(a, m - 1 - i, 1));
+    return { valor: d.toISOString().slice(0, 7), etiqueta: `${MESES[d.getUTCMonth()]} ${d.getUTCFullYear()}${i === 0 ? ' (en curso)' : ''}` };
+  });
+}
+
+/** Mes válido de la URL o, por defecto, el mes anterior (el que se cierra). */
+export function leerMes(p: string | undefined, ahora = new Date(), porDefecto: 'actual' | 'anterior' = 'anterior'): string {
+  const ops = opcionesMes(ahora);
+  return p && ops.some((o) => o.valor === p) ? p : ops[porDefecto === 'actual' ? 0 : 1]!.valor;
+}

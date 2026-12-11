@@ -68,7 +68,7 @@ Usuarios de la demo, todos con contraseña `1234` (los mismos de la demo aprobad
 | `jrivas` | Cajero de La Octava y Cruz Roja | Las dos cajas |
 | `mperez` | Cajero de Cruz Roja | Caja de Cruz Roja (http://127.0.0.1:8081) |
 
-El PIN de administrador para autorizar cierres y entradas con el parqueo lleno es `4321`. `PANEL_USUARIOS` (`admin` / `Clave-Demo-2026`) queda como acceso de respaldo al panel.
+Las operaciones sensibles de la caja (anulaciones, cortesías, retiros, egresos, boletos anulados o depurados, cierre con DTE en cola, entrada con el parqueo lleno) piden el usuario y la contraseña personal de un supervisor (`sgomez`) o administrador (`admin`); ya no hay PIN compartido. `PANEL_USUARIOS` (`admin` / `Clave-Demo-2026`) queda como acceso de respaldo al panel.
 
 ## Caja local (`apps/caja`)
 
@@ -76,7 +76,16 @@ El PIN de administrador para autorizar cierres y entradas con el parqueo lleno e
 - Cada cajero entra con su usuario y contraseña. Los usuarios, las tarifas y los datos del parqueo bajan de la central cada 2 minutos y se guardan en la base local, así que la caja sigue validando sin internet. `CAJA_USUARIOS` solo se usa hasta la primera descarga. La sesión dura 12 horas; el turno queda a nombre del usuario.
 - Cada boleto se cobra con la tabla de tarifas de su parqueo vigente a su hora de entrada.
 - Pago en efectivo o con tarjeta de crédito o débito. Con tarjeta, el cajero pasa la tarjeta en el terminal del banco y copia del voucher la marca, los últimos 4 dígitos y la autorización (nunca el número completo). No hay cambio ni se abre la gaveta. El DTE lleva el código de forma de pago de Hacienda (01 efectivo, 02 débito, 03 crédito) y el corte separa efectivo y tarjeta: el efectivo esperado solo cuenta el efectivo.
-- Capacidad máxima: con el parqueo lleno la caja no emite otro boleto sin autorización (PIN o sesión de administrador), y lo anota en la bitácora.
+- Capacidad máxima: con el parqueo lleno la caja no emite otro boleto sin autorización de un supervisor o administrador, y lo anota en la bitácora.
+- **Seguridad del turno:** el turno solo lo opera quien lo abrió, o un supervisor o administrador. Tras 5 intentos fallidos el usuario queda bloqueado 15 minutos (al entrar y al autorizar). La contraseña inicial se cambia obligatoriamente en el primer ingreso (en la caja o en el panel; vale para todos).
+- **Apertura:** propone el fondo que dejó el cierre anterior; si se recibe otra cantidad pide el motivo.
+- **Cobro:** efectivo, tarjeta o mixto (parte con tarjeta y parte en efectivo); factura o crédito fiscal para clientes con NRC; convenios con comercios (horas gratis, descuento fijo o porcentual, tarifa plana); cortesía con motivo y autorización; abonados vigentes salen sin pagar con un comprobante sin DTE; tarifas especiales de eventos y feriados (monto fijo por vehículo).
+- **Ventas del turno (F6):** reimpresión de facturas y anulación con autorización: invalida el DTE ante Hacienda, puede devolver al cliente lo pagado en efectivo (sale de la gaveta) y deja el boleto dentro para cobrarlo bien. Un DTE en contingencia se transmite antes de anularlo.
+- **Boletos:** reimprimir, corregir placa o tipo, anular (emitido por error) y depurar (el vehículo ya no está), con motivo y autorización.
+- **Efectivo y retiros (F7):** retiros parciales (sangrías), ingresos y egresos con comprobante para firmar. Efectivo esperado = fondo + efectivo cobrado + ingresos − egresos − retiros − devoluciones.
+- **Cierre:** arqueo por denominación, justificación obligatoria si hay diferencia, fondo que queda para el siguiente turno y efectivo a depositar.
+- Aviso en pantalla de la antigüedad de la contingencia (Hacienda da 72 horas para transmitir).
+- Un supervisor puede cerrar desde el panel un turno olvidado; la caja lo cierra en su siguiente sincronización y queda pendiente de arqueo y revisión.
 - Envía a la central su estado (turno abierto, cola de contingencia, vehículos dentro), su bitácora y las lecturas de las cámaras.
 - Un parqueo creado en el panel necesita conexión la primera vez para que la caja conozca sus datos.
 - `MODO_DEMO=true` permite simular la caída de Hacienda desde la barra superior y elegir la hora de salida. No se usa en producción.
@@ -84,7 +93,7 @@ El PIN de administrador para autorizar cierres y entradas con el parqueo lleno e
 - Boleto con número correlativo que se reinicia cada año y QR firmado con HMAC; un QR alterado o de otra caja se rechaza.
 - El tipo de vehículo se asigna por la placa; camiones, placas oficiales, diplomáticas y lecturas dudosas piden confirmación.
 - Al cobrar pide el DTE a la central. Sin conexión emite el DTE en contingencia, imprime el tiquete con la leyenda y lo deja en cola.
-- El cierre de caja no procede con DTE en cola salvo autorización: PIN del administrador, o sesión de un usuario Administrador.
+- El cierre de caja no procede con DTE en cola salvo autorización de un supervisor o administrador.
 - Cada 60 segundos transmite la contingencia y sincroniza ventas, cierres, bitácora, cámaras y estado.
 - Respaldo de la base en cada cierre y a las 02:00, con 90 días de retención.
 - Tiquetes en ESC/POS para la Epson TM-T20 (QR, corte y apertura de gaveta).
@@ -102,7 +111,15 @@ Todas las rutas van bajo `/api/v1`.
 | `POST /dte/contingencia` | Caja | Transmite lotes de hasta 100 DTE emitidos sin conexión y devuelve sus sellos |
 | `POST /sync/ventas` | Caja | Sube lotes de ventas; reenviar no duplica. Marca como observadas las que no coinciden con el motor de tarifas |
 | `POST /sync/turnos` | Caja | Sube los cierres de caja de cada turno |
-| `POST /sync/estado`, `/sync/bitacora`, `/sync/camaras` | Caja | Turno abierto y cola, bitácora y lecturas de placas |
+| `POST /sync/estado`, `/sync/bitacora`, `/sync/camaras` | Caja | Turno abierto y cola, bitácora y lecturas de placas; la respuesta de estado trae las órdenes del panel (cerrar turno) |
+| `POST /sync/eventos`, `/sync/clave`, `/sync/comandos/:id/ejecutado` | Caja | Eventos de control (anulaciones, cortesías, retiros…), cambio de contraseña y confirmación de órdenes |
+| `POST /dte/anular` | Caja | Invalida el DTE de una venta ante Hacienda |
+| `POST /auth/clave` | Panel | Cambio de la contraseña propia |
+| `GET/POST/PATCH /admin/convenios`, `/admin/eventos`, `/oficina/abonos` | Panel | Convenios con comercios, tarifas especiales y abonos |
+| `POST /admin/cajas/:id/cerrar-turno` | Panel | Ordena a una caja cerrar el turno abierto |
+| `GET /cierre-diario`, `POST /cierre-diario/depositos`, `/lotes`, `/aprobar`, `/reabrir`, `/turnos/:id/revision` | Panel | Cierre diario por parqueo con depósitos, lotes de tarjeta y revisión de diferencias |
+| `GET /mensual/libro-contribuyentes`, `/f07`, `/anexo`, `/partida`, `/control`, `/cxc`; `POST /mensual/periodos/:p/cerrar`, `/reabrir`, `/abonos/facturar`, `/cobros` | Panel | Cierre mensual, IVA, contabilidad, cuentas por cobrar y control |
+| `GET /alertas`, `POST /alertas/:id/atender`, `POST /fugas/caso` | Panel | Alertas operativas y seguimiento de fugas |
 | `POST /auth/login` | Panel | Valida usuario y contraseña; devuelve nombre y rol |
 | `GET/POST/PATCH /admin/usuarios` | Panel | Alta, cambio de rol o parqueo, restablecer contraseña y baja lógica |
 | `GET/POST /admin/tarifas`, `POST /admin/tarifas/probar` | Panel | Versiones de tarifas (desde ahora o programadas) y cálculo de prueba |
@@ -122,10 +139,13 @@ Las cajas se autentican con `x-caja-id` y `x-caja-key` (las de `CAJAS` o las cre
 
 ## Panel (`apps/panel`)
 
-- Inicio de sesión con los usuarios de la central y sesión firmada de 8 horas. El menú depende del rol, igual que en la demo: Administrador ve todo; Facturación oficina, Oficina y Libro de ventas; Consulta, los reportes. Los cajeros usan la caja.
+- Inicio de sesión con los usuarios de la central y sesión firmada de 8 horas; cambio de contraseña obligatorio con la contraseña inicial y bloqueo tras 5 intentos. El menú depende del rol: Administrador ve todo; Supervisor, operación diaria, reportes, control, bitácora y estado del sistema; Facturación oficina, Oficina y Cierre mensual; Consulta, los reportes. Los cajeros usan la caja.
+- **Operación diaria:** cierre diario por parqueo (turnos y cajas de la jornada, efectivo a depositar contra depósitos bancarios, tarjetas contra el cierre de lote; no se aprueba con turnos abiertos, contingencia o diferencias sin revisar; reapertura con motivo); revisión de cierres de caja con diferencia; alertas (caja sin conexión más de 10 min, contingencia de más de 24 h, diferencias sin revisar, parqueo lleno, turno de más de 14 h) con aviso por correo si se configura SMTP.
+- **Mensual:** resumen F-07, libro de contribuyentes (caja y oficina), anexos CSV, partida contable con cuentas configurables (Excel o CSV), cierre de período que bloquea cambios del mes y reapertura con motivo; control de operación (diferencias por cajero, cortesías, anulaciones, boletos perdidos y depurados, retiros, autorizaciones).
+- **Oficina:** además, abonados (placas, espacios, cuota, documento y vigencia) con facturación del mes en un clic, y cuentas por cobrar con antigüedad (0-30, 31-60, 61-90, más de 90 días) y registro de pagos.
 - **Oficina:** facturación detallada (CCF, factura, nota de crédito que ajusta un CCF del cliente, sujeto excluido) con las reglas de IVA de cada tipo y el límite de 1000 caracteres; documentos emitidos con transmisión de los que quedaron en contingencia; clientes.
-- **Administración:** tarifas propias de cada parqueo (o un cambio para todos), con prueba de cálculo e historial; usuarios, cada uno con uno, varios o todos los parqueos (un cajero entra a la caja de cualquiera de ellos); parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja.
-- **Reportes:** panel de ventas (con ventas por forma de pago), ocupación con capacidad, cierres (con efectivo y tarjeta por turno, y turnos abiertos), contingencia (con la cola local de las cajas), control de fugas con las lecturas de cámara y libro de ventas con copia en CSV.
+- **Administración:** convenios con comercios y tarifas especiales de eventos; tarifas propias de cada parqueo (o un cambio para todos), con prueba de cálculo e historial; usuarios, cada uno con uno, varios o todos los parqueos (un cajero entra a la caja de cualquiera de ellos), con desbloqueo; parqueos (crear, editar horario, capacidad y datos del DTE, activar o desactivar, agregar o dar de baja cajas); bitácora; estado del sistema con la última conexión de cada caja y cierre remoto de un turno olvidado.
+- **Reportes:** panel de ventas (con ventas por forma de pago, anuladas y descuentos), ocupación con capacidad, cierres (con efectivo, tarjeta, retiros y revisión por turno, y turnos abiertos), contingencia (con la cola local de las cajas), control de fugas con las lecturas de cámara y seguimiento de cada caso, y libro de ventas a consumidor final.
 - Mismo diseño que la demo aprobada: menú lateral, filtros de periodo y parqueo, modo claro y oscuro.
 - Filtros en todos los reportes: período, parqueo y cajero (`GET /reportes/cajeros` lista los cajeros con actividad en el período).
 - Cada reporte se descarga en PDF o Excel con los filtros activos (`/exportar/<reporte>?formato=pdf|xlsx`). Cada parqueo va en su propia hoja de Excel y en sus propias páginas del PDF; nunca se consolidan.
@@ -134,6 +154,6 @@ Las cajas se autentican con `x-caja-id` y `x-caja-key` (las de `CAJAS` o las cre
 
 ## Seguridad
 
-Credenciales de Hacienda, certificado de firma, claves de cajas y llaves de AWS nunca se guardan en el repositorio: van en AWS Secrets Manager. Cada carpeta trae un `.env.example` con las variables que necesita.
+Credenciales de Hacienda, certificado de firma, claves de cajas, credenciales SMTP y llaves de AWS nunca se guardan en el repositorio: van en AWS Secrets Manager. De las tarjetas solo se guarda marca, últimos 4 dígitos y autorización. Cada carpeta trae un `.env.example` con las variables que necesita.
 
 Las reglas que RPS aún debe confirmar están en [docs/decisiones-pendientes.md](docs/decisiones-pendientes.md).

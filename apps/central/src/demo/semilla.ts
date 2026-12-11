@@ -355,13 +355,21 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
     JSON.stringify({ moto: 2, liviano: 5, camion_pequeno: 8, camion_grande: 10 }),
     'admin',
   ]);
+  const abonoFlota = randomUUID();
+  const abonoGobierno = randomUUID();
   await pool.query(
     'INSERT INTO abonos (id, cliente_id, placas, parqueos, espacios, precio, tipo_documento, descripcion, desde, hasta, activo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)',
-    [randomUUID(), clientes[1]!.id, JSON.stringify(['C123456', 'C234567', 'C345678', 'P777777']), JSON.stringify(['octava']), 12, 720, 'CCF', 'Servicio de estacionamiento mensual, 12 espacios para flota, La Octava', `${hoyIso.slice(0, 7)}-01`, finDeMes],
+    [abonoFlota, clientes[1]!.id, JSON.stringify(['C123456', 'C234567', 'C345678', 'P777777']), JSON.stringify(['octava']), 12, 720, 'CCF', 'Servicio de estacionamiento mensual, 12 espacios para flota, La Octava', `${hoyIso.slice(0, 7)}-01`, finDeMes],
   );
   await pool.query(
     'INSERT INTO abonos (id, cliente_id, placas, parqueos, espacios, precio, tipo_documento, descripcion, desde, hasta, activo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)',
-    [randomUUID(), clientes[2]!.id, JSON.stringify(['N1234', 'N5678']), JSON.stringify(['octava']), 8, 542.4, 'FCF', 'Servicio de estacionamiento mensual para vehículos oficiales, 8 espacios, La Octava', `${hoyIso.slice(0, 7)}-01`, finDeMes],
+    [abonoGobierno, clientes[2]!.id, JSON.stringify(['N1234', 'N5678']), JSON.stringify(['octava']), 8, 542.4, 'FCF', 'Servicio de estacionamiento mensual para vehículos oficiales, 8 espacios, La Octava', `${hoyIso.slice(0, 7)}-01`, finDeMes],
   );
+  // Las mensualidades emitidas el día 1 de cada mes quedan ligadas a su abono (facturación de abonados).
+  const mensualidades = await pool.query("SELECT id, cliente_id, emitido_en FROM documentos WHERE cliente_id IN ($1, $2) AND tipo IN ('CCF', 'FCF') AND descripcion LIKE 'Servicio de estacionamiento %'", [clientes[1]!.id, clientes[2]!.id]);
+  for (const d of mensualidades.rows) {
+    if (!fechaLocal(new Date(d.emitido_en).getTime()).endsWith('-01')) continue;
+    await pool.query('UPDATE documentos SET abono_id = $2, periodo_abono = $3 WHERE id = $1', [d.id, d.cliente_id === clientes[1]!.id ? abonoFlota : abonoGobierno, fechaLocal(new Date(d.emitido_en).getTime()).slice(0, 7)]);
+  }
   return { ventas: ventas.length, turnos };
 }

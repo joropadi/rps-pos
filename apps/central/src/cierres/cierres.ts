@@ -296,6 +296,7 @@ export class CierreDiarioController {
     private readonly cierres: CierresRepository,
     private readonly periodos: PeriodosRepository,
     private readonly bitacora: BitacoraRepository,
+    private readonly turnos: TurnosRepository,
   ) {}
 
   private log(usuario: string, accion: string, parqueoId?: string) {
@@ -313,7 +314,13 @@ export class CierreDiarioController {
   @Get('estado')
   async estado(@Query(new ZodPipe(z.object({ desde: Fecha, hasta: Fecha }))) q: { desde: string; hasta: string }) {
     const parqueos = [];
-    for (const p of parqueosActivos()) parqueos.push({ id: p.id, nombre: p.nombre, aprobados: [...(await this.cierres.diasAprobados(p.id, q.desde, q.hasta))].sort() });
+    const turnos = await this.turnos.listar(q.desde, q.hasta);
+    for (const p of parqueosActivos()) {
+      const aprobados = await this.cierres.diasAprobados(p.id, q.desde, q.hasta);
+      // Solo cuentan como pendientes las jornadas con turnos cerrados.
+      const conActividad = new Set(turnos.filter((t) => t.parqueoId === p.id).map((t) => t.fecha));
+      parqueos.push({ id: p.id, nombre: p.nombre, aprobados: [...aprobados].sort(), pendientes: [...conActividad].filter((f) => !aprobados.has(f)).sort() });
+    }
     return { desde: q.desde, hasta: q.hasta, parqueos };
   }
 

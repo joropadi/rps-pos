@@ -22,3 +22,14 @@ describe('filtro de periodo', () => {
     expect(consulta(leerFiltro({ parqueo: 'octava' }, ahora)).get('parqueo')).toBe('octava');
   });
 });
+
+describe('meses para los reportes mensuales', () => {
+  it('lista los últimos 13 meses y por defecto propone el anterior', async () => {
+    const { leerMes, opcionesMes } = await import('@/lib/periodo');
+    expect(opcionesMes(ahora).slice(0, 3).map((o) => o.valor)).toEqual(['2026-12', '2026-11', '2026-10']);
+    expect(leerMes(undefined, ahora)).toBe('2026-11');
+    expect(leerMes(undefined, ahora, 'actual')).toBe('2026-12');
+    expect(leerMes('2026-10', ahora)).toBe('2026-10');
+    expect(leerMes('2020-01', ahora)).toBe('2026-11');
+  });
+});

@@ -1,4 +1,5 @@
 import { exigir } from '@/lib/acceso';
+import { CasoFuga } from '../operacion-ui';
 import { intentar, reporte } from '@/lib/central';
 import { fechaHora, hora } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
@@ -24,7 +25,7 @@ export default async function Fugas({ searchParams }: { searchParams: Promise<{ 
           </p>
           <table>
             <thead>
-              <tr><th>Entrada</th><th>Parqueo</th><th>Placa leída</th><th>Salida (cámara)</th><th>Resultado</th></tr>
+              <tr><th>Entrada</th><th>Parqueo</th><th>Placa leída</th><th>Salida (cámara)</th><th>Resultado</th><th>Seguimiento</th></tr>
             </thead>
             <tbody>
               {casos.length ? (
@@ -35,10 +36,11 @@ export default async function Fugas({ searchParams }: { searchParams: Promise<{ 
                     <td style={{ fontFamily: "'Overpass Mono',monospace" }}>{c.placa}{c.placaBoleto ? <small style={{ color: 'var(--mut)' }}> (boleto con {c.placaBoleto})</small> : null}</td>
                     <td>{c.salida ? hora(c.salida) : '—'}</td>
                     <td><span className={`tag ${ETIQUETA[c.resultado]}`}>{c.resultado}</span></td>
+                    <td><CasoFuga clave={c.clave} caso={c.caso} /></td>
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={5} className="empty">Sin casos en el período.</td></tr>
+                <tr><td colSpan={6} className="empty">Sin casos en el período.</td></tr>
               )}
             </tbody>
           </table>

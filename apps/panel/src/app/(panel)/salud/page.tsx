@@ -3,6 +3,7 @@ import { admin } from '@/lib/admin';
 import { intentar, saludCentral } from '@/lib/central';
 import { fechaHora } from '@/lib/formato';
 import { Encabezado } from '../encabezado';
+import { CerrarTurno } from '../operacion-ui';
 
 export default async function Salud() {
   await exigir('salud');
@@ -34,7 +35,14 @@ export default async function Salud() {
                   <td style={{ fontFamily: "'Overpass Mono',monospace" }}>{c.id}{!c.activa && <> <span className="tag bad">De baja</span></>}</td>
                   <td>{c.parqueo}</td>
                   <td>{c.estado ? <>{fechaHora(c.estado.momento)} <span className={`tag ${min < 5 ? 'ok' : 'warn'}`}>{min < 5 ? 'En línea' : 'Sin contacto reciente'}</span></> : <span className="tag warn">Nunca se ha conectado</span>}</td>
-                  <td>{c.estado?.datos.turno ? `${c.estado.datos.turno.cajero}, ${c.estado.datos.turno.documentos} cobros` : 'Cerrada'}</td>
+                  <td>
+                    {c.estado?.datos.turno ? (
+                      <>
+                        {c.estado.datos.turno.cajero}, {c.estado.datos.turno.documentos} cobros, desde {fechaHora(c.estado.datos.turno.abiertoEn)}{' '}
+                        <CerrarTurno cajaId={c.id} cajero={c.estado.datos.turno.cajero} />
+                      </>
+                    ) : 'Cerrada'}
+                  </td>
                   <td className="n">{c.estado?.datos.vehiculosDentro ?? '—'}</td>
                   <td className="n">{c.estado?.datos.colaContingencia ? <span className="tag bad">{c.estado.datos.colaContingencia}</span> : 0}</td>
                 </tr>

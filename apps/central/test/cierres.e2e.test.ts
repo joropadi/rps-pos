@@ -98,7 +98,7 @@ describe('cierre diario, mes y alertas', () => {
     expect(re.body.cierre.estado).toBe('reabierto');
     await api().delete(`/api/v1/cierre-diario/depositos/${dep.body.id}`).set(SUP).expect(200);
     const est = await api().get(`/api/v1/cierre-diario/estado?desde=2026-11-01&hasta=2026-11-30`).set(SUP).expect(200);
-    expect(est.body.parqueos.find((p: { id: string }) => p.id === 'octava').aprobados).toEqual([]);
+    expect(est.body.parqueos.find((p: { id: string }) => p.id === 'octava')).toMatchObject({ aprobados: [], pendientes: [FECHA] });
   });
 
   it('arma libro de contribuyentes, F-07, anexos y partida cuadrada; cierra y reabre el período', async () => {

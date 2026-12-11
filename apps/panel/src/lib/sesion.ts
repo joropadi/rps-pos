@@ -3,7 +3,7 @@ import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 export const COOKIE_SESION = 'rps_sesion';
 export const DURACION_SESION_S = 8 * 3600;
 
-export const ROLES_PANEL = ['Administrador', 'Facturación oficina', 'Consulta'] as const;
+export const ROLES_PANEL = ['Administrador', 'Supervisor', 'Facturación oficina', 'Consulta'] as const;
 export type RolPanel = (typeof ROLES_PANEL)[number];
 
 export interface DatosSesion {
@@ -11,6 +11,8 @@ export interface DatosSesion {
   nombre: string;
   rol: RolPanel;
   parqueoId: string | null;
+  /** Debe cambiar su contraseña inicial antes de usar el panel. */
+  debeCambiar?: boolean;
 }
 
 export interface Sesion extends DatosSesion {

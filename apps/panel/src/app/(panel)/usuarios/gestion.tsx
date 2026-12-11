@@ -68,9 +68,14 @@ export function GestionUsuarios({ usuarios, parqueos, roles, yo }: { usuarios: U
                 <td style={{ fontFamily: "'Overpass Mono',monospace" }}>{u.usuario}</td>
                 <td>{u.rol}</td>
                 <td>{nombres(u.parqueos)}{u.rol === 'Cajero' && (u.parqueos === null || u.parqueos.length > 1) ? <> <span className="tag ok">Varias cajas</span></> : null}</td>
-                <td>{u.activo ? <span className="tag ok">Activo</span> : <span className="tag bad">Inactivo</span>}</td>
+                <td>
+                  {u.activo ? <span className="tag ok">Activo</span> : <span className="tag bad">Inactivo</span>}
+                  {u.bloqueadoHasta && new Date(u.bloqueadoHasta).getTime() > Date.now() && <> <span className="tag bad" title={`Hasta ${new Date(u.bloqueadoHasta).toLocaleTimeString('es-SV', { timeZone: 'America/El_Salvador', hour: '2-digit', minute: '2-digit' })}`}>Bloqueado</span></>}
+                  {u.debeCambiar && <> <span className="tag warn">Debe cambiar contraseña</span></>}
+                </td>
                 <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                   <button className="btn" style={chico} disabled={pend} onClick={() => setEditando(u.usuario)}>Editar</button>{' '}
+                  {u.bloqueadoHasta && new Date(u.bloqueadoHasta).getTime() > Date.now() && <><button className="btn" style={chico} disabled={pend} onClick={() => hacer(() => cambiarUsuario(u.usuario, { desbloquear: true }))}>Desbloquear</button>{' '}</>}
                   <button className="btn" style={chico} disabled={pend || u.usuario === yo} title={u.usuario === yo ? 'No puede darse de baja a sí mismo' : undefined}
                     onClick={() => hacer(() => cambiarUsuario(u.usuario, { activo: !u.activo }))}>
                     {u.activo ? 'Dar de baja' : 'Reactivar'}

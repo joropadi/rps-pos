@@ -191,7 +191,7 @@ $('#mh').addEventListener('click',async()=>{if(!demo)return;
  await refrescar();go()});
 
 /* ---------- navegación ---------- */
-const NAV=[['apertura','Apertura de caja','F1'],['entrada','Boleto de entrada','F2'],['salida','Salida y cobro','F4'],['ventas','Ventas del turno','F6'],['efectivo','Movimientos de efectivo','F7'],['cierre','Cierre de caja','F8']];
+const NAV=[['apertura','Apertura de caja','F1'],['entrada','Boleto de entrada','F2'],['salida','Salida y cobro','F4'],['ventas','Ventas del turno','F6'],['efectivo','Efectivo y retiros','F7'],['cierre','Cierre de caja','F8']];
 const TECLAS={F1:'apertura',F2:'entrada',F4:'salida',F6:'ventas',F7:'efectivo',F8:'cierre'};
 function nav(){const cur=location.hash.slice(1)||'apertura';const bd={salida:E.vehiculosDentro,cierre:E.colaContingencia,ventas:E.ventasTurno.documentos};
  let h='<h4>Caja</h4>'+NAV.map(([id,n,k])=>`<a href="#${id}" class="${cur===id?'on':''}"${cur===id?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[id]}</svg>${n}${bd[id]?`<span class="bd${id==='cierre'?' w':''}">${bd[id]}</span>`:''}<kbd>${k}</kbd></a>`).join('');
@@ -376,11 +376,11 @@ V.salida=async()=>{const ok=haciendaOk();
 
 /* ---------- ventas del turno: reimprimir y anular ---------- */
 V.ventas=async()=>{
- $('#main').innerHTML=H('Ventas del turno',`${esc(E.parqueo.nombre)} · reimpresión y anulación de documentos`)+cajaTop('salida')+needOpen()+`<div class="grid2"><div class="card scroll"><table><thead><tr><th>Hora</th><th>Boleto</th><th>Placa</th><th>Documento</th><th>Pago</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody id="vl"></tbody></table></div><div id="tk">${waitTk('Seleccione Reimprimir para ver el documento')}</div></div>`;
+ $('#main').innerHTML=H('Ventas del turno',`${esc(E.parqueo.nombre)} · reimpresión y anulación de documentos`)+cajaTop('salida')+needOpen()+`<div class="card scroll"><table><thead><tr><th>Hora</th><th>Boleto y placa</th><th>Documento</th><th>Pago</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody id="vl"></tbody></table></div><div id="tk" style="margin-top:16px"></div>`;
  const L=await api('GET','/ventas');
  const doc=v=>v.dteEstado==='sin_dte'?'Comprobante sin DTE':(v.tipoDte==='03'?'Crédito fiscal':'Factura')+`<br><small style="font-family:'Overpass Mono',monospace">${esc(v.numeroControl.slice(-8))}</small>`;
  const est=v=>v.anulada?'<span class="est bad">Anulada</span>':v.dteEstado==='contingencia'?'<span class="est w">Contingencia</span>':v.dteEstado==='sin_dte'?'<span class="est">Sin DTE</span>':'<span class="est">Sellada</span>';
- $('#vl').innerHTML=L.length?L.map(v=>`<tr><td>${fh(v.creadaEn||v.salida)}</td><td>${esc(v.boleto)}</td><td>${esc(v.placa)}</td><td>${doc(v)}</td><td>${FPN[v.formaPago]}${v.descuento?`<br><small>${esc(v.descuento.nombre)}</small>`:''}</td><td class="n">${c2(v.totalC)}</td><td>${est(v)}</td><td style="white-space:nowrap"><button class="btn" data-r="${esc(v.id)}" type="button">Reimprimir</button> ${v.anulada?'':`<button class="btn" data-a="${esc(v.id)}" type="button"${turnoAjeno()?' disabled':''}>Anular</button>`}</td></tr>`).join(''):'<tr><td colspan="8" class="empty">Aún no hay cobros en este turno.</td></tr>';
+ $('#vl').innerHTML=L.length?L.map(v=>`<tr><td>${fh(v.creadaEn||v.salida)}</td><td>${esc(v.boleto)}<br><b>${esc(v.placa)}</b></td><td>${doc(v)}</td><td>${FPN[v.formaPago]}${v.descuento?`<br><small>${esc(v.descuento.nombre)}</small>`:''}</td><td class="n">${c2(v.totalC)}</td><td>${est(v)}</td><td style="white-space:nowrap;text-align:right"><button class="btn" data-r="${esc(v.id)}" type="button" style="min-height:38px">Reimprimir</button> ${v.anulada?'':`<button class="btn" data-a="${esc(v.id)}" type="button" style="min-height:38px"${turnoAjeno()?' disabled':''}>Anular</button>`}</td></tr>`).join(''):'<tr><td colspan="7" class="empty">Aún no hay cobros en este turno.</td></tr>';
  $('#vl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
   try{
    if(b.dataset.r){const r=await api('POST',`/ventas/${b.dataset.r}/reimprimir`);mostrarTk(r,'reimpresión');return}
@@ -391,10 +391,10 @@ V.ventas=async()=>{
     extra:ef>0?`<label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" data-k="devolucion" checked style="width:20px;height:20px">Devolver ${c2(ef)} en efectivo al cliente (sale de la gaveta)</label>`:'',
     motivo:'Motivo de la anulación',autorizar:true,boton:'Anular documento',peligro:true});
    if(!r)return;
-   const x=await api('POST',`/ventas/${v.id}/anular`,r);mostrarTk(x,'comprobante de anulación');
+   const x=await api('POST',`/ventas/${v.id}/anular`,r);
    toast(`Documento anulado${x.devolucionC?` · devolución ${c2(x.devolucionC)}`:''}`);
    if(v.montoTarjetaC)toast(`Revierta ${c2(v.montoTarjetaC)} de la tarjeta en el terminal del banco`,'w');
-   await refrescar();V.ventas()}
+   await refrescar();await V.ventas();mostrarTk(x,'comprobante de anulación')}
   catch(err){toast(err.message,'w')}})};
 
 /* ---------- movimientos de efectivo ---------- */
