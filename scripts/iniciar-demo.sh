@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Arranca la demo completa en una computadora: API central (base en memoria y DTE simulado),
+# caja de La Octava y panel de reportes. Ctrl+C o cerrar la ventana detiene todo.
+#
+#   ./scripts/iniciar-demo.sh
+#
+# Caja:  http://127.0.0.1:8080  (PIN de administrador 4321)
+# Panel: http://127.0.0.1:3001  (usuario admin, clave Clave-Demo-2026)
+set -euo pipefail
+
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$RAIZ"
+LOGS="$RAIZ/.demo/logs"
+mkdir -p "$LOGS"
+export NEXT_TELEMETRY_DISABLED=1
+
+echo "== Sistema POS Republic Parking · demo local =="
+
+# 1. Node.js 22.13 o superior
+if ! command -v node >/dev/null 2>&1; then
+  echo "No se encontró Node.js. Instálelo desde https://nodejs.org (versión LTS) y vuelva a ejecutar."
+  exit 1
+fi
+if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=13)?0:1)'; then
+  echo "Se necesita Node.js 22.13 o superior; tiene $(node -v). Actualícelo desde https://nodejs.org"
+  exit 1
+fi
+echo "Node.js $(node -v)"
+
+# 2. Dependencias (solo la primera vez o si cambiaron)
+if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+  echo "Instalando dependencias (la primera vez tarda unos minutos)..."
+  npm ci --no-audit --no-fund
+fi
+
+# 3. Compilación (solo si falta)
+if [ ! -f apps/central/dist/main.js ] || [ ! -f apps/caja/dist/main.js ] || [ ! -f apps/panel/.next/standalone/apps/panel/server.js ]; then
+  echo "Compilando..."
+  npm run build
+fi
+STANDALONE="apps/panel/.next/standalone/apps/panel"
+rm -rf "$STANDALONE/public" "$STANDALONE/.next/static"
+cp -R apps/panel/public "$STANDALONE/public"
+mkdir -p "$STANDALONE/.next"
+cp -R apps/panel/.next/static "$STANDALONE/.next/static"
+
+# 4. Credenciales de demo (se generan una vez)
+if [ ! -f .demo/usuarios ]; then
+  echo "admin:$(node apps/panel/scripts/hash-clave.mjs 'Clave-Demo-2026')" > .demo/usuarios
+  node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))' > .demo/secreto
+fi
+
+PIDS=()
+detener() {
+  echo
+  echo "Deteniendo..."
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  exit 0
+}
+trap detener INT TERM HUP
+
+for puerto in 3000 3001 8080; do
+  if lsof -iTCP:"$puerto" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "El puerto $puerto ya está en uso. Cierre la otra demo o el programa que lo usa."
+    exit 1
+  fi
+done
+
+# 5. Servicios
+(cd apps/central && PORT=3000 node scripts/dev-memoria.js) > "$LOGS/central.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 1 30); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null 2>&1 && break; sleep 1; done
+
+(cd apps/caja && PARQUEO=octava CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=octava-1 CAJA_CLAVE=local-octava \
+  SECRETO_QR=demo-secreto PIN_ADMIN=4321 TOKEN_CAMARA=demo DB_RUTA="$RAIZ/.demo/caja.sqlite" \
+  IMPRESORA="archivo:$RAIZ/.demo/impresiones.txt" RESPALDOS_DIR="$RAIZ/.demo/respaldos" SYNC_SEGUNDOS=15 PUERTO=8080 \
+  node --disable-warning=ExperimentalWarning dist/main.js) > "$LOGS/caja.log" 2>&1 &
+PIDS+=($!)
+
+PORT=3001 HOSTNAME=127.0.0.1 CENTRAL_URL=http://127.0.0.1:3000 CENTRAL_ADMIN_KEY=local-admin \
+  SESION_SECRETO="$(cat .demo/secreto)" PANEL_USUARIOS="$(cat .demo/usuarios)" \
+  node "$STANDALONE/server.js" > "$LOGS/panel.log" 2>&1 &
+PIDS+=($!)
+
+sleep 3
+echo
+echo "Listo:"
+echo "  Caja:  http://127.0.0.1:8080   (PIN de administrador: 4321)"
+echo "  Panel: http://127.0.0.1:3001   (usuario: admin  clave: Clave-Demo-2026)"
+echo "  Tiquetes impresos: .demo/impresiones.txt   Registros: .demo/logs/"
+echo
+echo "La API central usa base en memoria: las ventas del panel se borran al detener la demo."
+echo "Deje esta ventana abierta. Ctrl+C o cerrar la ventana detiene todo."
+if command -v open >/dev/null 2>&1; then
+  open http://127.0.0.1:8080
+  open http://127.0.0.1:3001
+fi
+wait

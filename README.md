@@ -33,6 +33,10 @@ Requiere Node.js 22.13 o superior (la caja usa el SQLite integrado de Node).
 
 ## Probar todo en una computadora, sin Docker
 
+La forma rápida: `./scripts/iniciar-demo.sh` (en macOS, doble clic en `scripts/Iniciar demo RPS.command`). Instala, compila y arranca la API central, la caja y el panel, y abre el navegador.
+
+Paso a paso:
+
 ```bash
 npm install && npm run build
 

@@ -12,3 +12,4 @@ coverage/
 *.sqlite-*
 impresiones.txt
 respaldos/
+.demo/
