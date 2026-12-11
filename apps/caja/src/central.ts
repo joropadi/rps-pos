@@ -28,7 +28,22 @@ export interface ContingenciaTransmitida {
 /** La central o Hacienda no respondieron: la caja emite en contingencia. */
 export class SinConexion extends Error {}
 
+export interface TurnoParaCentral {
+  id: string;
+  cajero: string;
+  abiertoEn: string;
+  cerradoEn: string;
+  fondo: number;
+  documentos: number;
+  totalVentas: number;
+  declarado: number;
+  diferencia: number;
+  contingenciaTraspasada: number;
+  autorizadoPor: string | null;
+}
+
 export interface ClienteCentral {
+  sincronizarTurnos(turnos: TurnoParaCentral[]): Promise<unknown>;
   emitirDte(venta: VentaParaCentral): Promise<DteEmitido>;
   sincronizar(ventas: VentaParaCentral[]): Promise<{ nuevas: number; duplicadas: number }>;
   transmitirContingencia(ventas: VentaParaCentral[]): Promise<ContingenciaTransmitida[]>;
@@ -66,6 +81,10 @@ export class ClienteCentralHttp implements ClienteCentral {
 
   emitirDte(venta: VentaParaCentral) {
     return this.llamar<DteEmitido>('POST', '/dte/consumidor-final', venta);
+  }
+
+  sincronizarTurnos(turnos: TurnoParaCentral[]) {
+    return this.llamar<unknown>('POST', '/sync/turnos', { turnos });
   }
 
   sincronizar(ventas: VentaParaCentral[]) {

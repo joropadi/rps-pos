@@ -24,7 +24,7 @@ Lector QR ──┘   cobra sin internet     └─> Panel web (Next.js)
 
 ```bash
 npm install
-npm test           # 102 pruebas de todo el repositorio
+npm test           # 111 pruebas de todo el repositorio
 npm run typecheck
 npm run build
 ```
@@ -80,6 +80,12 @@ Todas las rutas van bajo `/api/v1`.
 | `POST /dte/consumidor-final` | Caja | Registra la venta y emite el DTE; sin Hacienda devuelve 503 con `contingencia: true` |
 | `POST /dte/contingencia` | Caja | Transmite lotes de hasta 100 DTE emitidos sin conexión y devuelve sus sellos |
 | `POST /sync/ventas` | Caja | Sube lotes de ventas; reenviar no duplica. Marca como observadas las que no coinciden con el motor de tarifas |
+| `POST /sync/turnos` | Caja | Sube los cierres de caja de cada turno |
+| `GET /reportes/resumen` | Panel | KPIs, ventas diarias, por tipo de vehículo y por cajero, con variación contra el periodo anterior |
+| `GET /reportes/ocupacion` | Panel | Entradas por hora y ocupación por día de la semana y hora |
+| `GET /reportes/cierres` | Panel | Cortes de caja con diferencias |
+| `GET /reportes/contingencia` | Panel | Eventos de DTE emitidos sin conexión y su transmisión |
+| `GET /reportes/libro-ventas` | Panel | Libro de ventas a consumidor final por día y parqueo |
 | `GET /reportes/ventas-diarias` | Panel | Ventas por día, cada parqueo por separado |
 
 Las cajas se autentican con `x-caja-id` y `x-caja-key`; el panel con `x-admin-key`. El motor DTE real se activa con `DTE_MODO=http` cuando TDW entregue la documentación de su API.
@@ -87,8 +93,10 @@ Las cajas se autentican con `x-caja-id` y `x-caja-key`; el panel con `x-admin-ke
 ## Panel (`apps/panel`)
 
 - Inicio de sesión con usuarios configurados en `PANEL_USUARIOS` (claves con scrypt) y sesión firmada de 8 horas.
-- Ventas por parqueo con filtro de fechas: totales, gráfico diario y tabla con gravadas e IVA.
-- Estado de la conexión con la API central.
+- Mismo diseño que la demo aprobada: menú lateral, filtros de periodo y parqueo, modo claro y oscuro.
+- Panel de ventas, ocupación y horas pico, cierres de caja, contingencia DTE, control de fugas (se activa con las cámaras) y libro de ventas con copia en CSV.
+- Cada parqueo se muestra por separado. Estado de la conexión con la API central.
+- La demo local arranca la API central con 3 meses de datos ficticios (`SEMILLA_DEMO=false` para arrancar vacía).
 
 ## Seguridad
 

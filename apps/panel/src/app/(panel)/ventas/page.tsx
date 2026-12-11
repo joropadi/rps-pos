@@ -1,101 +1,114 @@
-import { ErrorCentral, reporteVentas, type ReporteParqueo, type ReporteVentas } from '@/lib/central';
-import { dinero, fechaCorta, rangoDesdeParametros } from '@/lib/fechas';
+import { intentar, reporte } from '@/lib/central';
+import { COLOR_PARQUEO, dinero, dineroKpi, entero, fechaCorta } from '@/lib/formato';
+import { leerFiltro } from '@/lib/periodo';
+import { Grafico } from '../../componentes';
+import { Aviso, Encabezado } from '../encabezado';
 
-const COLORES: Record<string, string> = { octava: 'var(--s1)', cruzroja: 'var(--s2)' };
+const CORTO: Record<string, string> = { moto: 'Moto', liviano: 'V. liviano', camion_pequeno: 'Camión ≤5 ton', camion_grande: 'Camión ≥6 ton' };
 
-function Parqueo({ r }: { r: ReporteParqueo }) {
-  const max = Math.max(1, ...r.dias.map((d) => d.total));
-  const color = COLORES[r.parqueo.id] ?? 'var(--s1)';
-  const operados = r.dias.filter((d) => d.documentos > 0).length;
-  const observadas = r.dias.reduce((a, d) => a + d.observadas, 0);
-  const contingencia = r.dias.reduce((a, d) => a + d.contingencia, 0);
-  return (
-    <section className="card parqueo">
-      <h2>
-        <i style={{ background: color }} />
-        {r.parqueo.nombre}
-      </h2>
-      <div className="kpis">
-        <div><b>{dinero(r.totales.total)}</b><span>Ventas con IVA</span></div>
-        <div><b>{r.totales.documentos.toLocaleString('en-US')}</b><span>Documentos</span></div>
-        <div><b>{dinero(r.totales.documentos ? r.totales.total / r.totales.documentos : 0)}</b><span>Tiquete promedio</span></div>
-        <div><b>{operados ? Math.round(r.totales.documentos / operados) : 0}</b><span>Documentos por día operado</span></div>
-        <div><b>{observadas}</b><span>Ventas observadas</span></div>
-        <div><b>{contingencia}</b><span>DTE en contingencia</span></div>
-      </div>
-      {r.dias.length > 0 ? (
-        <>
-          <div className="barras" role="img" aria-label={`Ventas diarias de ${r.parqueo.nombre}`}>
-            {r.dias.map((d) => (
-              <div key={d.fecha} title={`${fechaCorta(d.fecha)}: ${dinero(d.total)}`} style={{ height: `${(d.total / max) * 100}%`, background: color }} />
-            ))}
-          </div>
-          <div className="eje">
-            <span>{fechaCorta(r.dias[0]!.fecha)}</span>
-            <span>Máx. {dinero(max)}</span>
-            <span>{fechaCorta(r.dias.at(-1)!.fecha)}</span>
-          </div>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr><th>Fecha</th><th className="n">Docs.</th><th className="n">Gravadas</th><th className="n">IVA</th><th className="n">Total</th></tr>
-              </thead>
-              <tbody>
-                {[...r.dias].reverse().map((d) => (
-                  <tr key={d.fecha}>
-                    <td>{d.fecha}</td>
-                    <td className="n">{d.documentos}</td>
-                    <td className="n">{dinero(d.gravada)}</td>
-                    <td className="n">{dinero(d.iva)}</td>
-                    <td className="n">{dinero(d.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : (
-        <p className="sub">Sin ventas en el período.</p>
-      )}
-    </section>
-  );
-}
-
-export default async function Ventas({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; parqueo?: string }> }) {
-  const p = await searchParams;
-  const { desde, hasta } = rangoDesdeParametros(p);
-  const parqueo = p.parqueo === 'octava' || p.parqueo === 'cruzroja' ? p.parqueo : undefined;
-  let reporte: ReporteVentas | null = null;
-  let error: string | null = null;
-  try {
-    reporte = await reporteVentas(desde, hasta, parqueo);
-  } catch (e) {
-    error = e instanceof ErrorCentral ? e.message : 'Error al cargar el reporte.';
-  }
+export default async function PanelVentas({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+  const f = leerFiltro(await searchParams);
+  const { datos, error } = await intentar(() => reporte.resumen(f));
+  const ps = datos?.parqueos ?? [];
   return (
     <>
-      <h1>Ventas por parqueo</h1>
-      <p className="sub">Cada parqueo se muestra por separado. Montos con IVA incluido, por fecha de operación.</p>
-      <form className="filtros card">
-        <label>Desde<input type="date" name="desde" defaultValue={desde} /></label>
-        <label>Hasta<input type="date" name="hasta" defaultValue={hasta} /></label>
-        <label>
-          Parqueo
-          <select name="parqueo" defaultValue={parqueo ?? ''}>
-            <option value="">Ambos, por separado</option>
-            <option value="octava">La Octava</option>
-            <option value="cruzroja">Cruz Roja</option>
-          </select>
-        </label>
-        <button className="btn">Consultar</button>
-      </form>
-      {error && <div className="aviso">{error}</div>}
-      {reporte && (
-        <div className="parqueos">
-          {reporte.parqueos.map((r) => (
-            <Parqueo key={r.parqueo.id} r={r} />
-          ))}
-        </div>
+      <Encabezado titulo="Panel de ventas" sub="Ventas facturadas por parqueo; cada parqueo se muestra por separado" filtro={f} />
+      <Aviso error={error} />
+      {datos && (
+        <>
+          <div className={`kp${ps.length === 1 ? ' one' : ''}`}>
+            {ps.map(({ parqueo, kpis: k }) => (
+              <div className="card" key={parqueo.id}>
+                <h3>
+                  <i style={{ background: `var(--${COLOR_PARQUEO[parqueo.id]})` }} />
+                  {parqueo.nombre}
+                </h3>
+                <div className="kv">
+                  <div>
+                    <b>{dineroKpi(k.total)}</b>
+                    <span>Ventas</span>
+                    <em>{k.variacion === null ? ' ' : `${k.variacion > 0 ? '+' : ''}${k.variacion.toFixed(1)} % vs período anterior`}</em>
+                  </div>
+                  <div>
+                    <b>{entero(k.documentos)}</b>
+                    <span>Tiquetes facturados</span>
+                    <em>{k.documentosPorDia} por día operado</em>
+                  </div>
+                  <div>
+                    <b>{dinero(k.ticketPromedio)}</b>
+                    <span>Tiquete promedio</span>
+                  </div>
+                  <div>
+                    <b>{k.estadiaPromedioHoras.toFixed(1)} h</b>
+                    <span>Estadía promedio</span>
+                  </div>
+                  <div>
+                    <b>{entero(k.contingencia)}</b>
+                    <span>DTE en contingencia</span>
+                    <em>
+                      {k.boletosPerdidos} boletos perdidos · {k.observadas} observadas
+                    </em>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="charts">
+            <div className="card ch">
+              <h3>Ventas diarias (US$, IVA incluido)</h3>
+              <p>Un punto por día de operación</p>
+              <Grafico
+                tipo="line"
+                formato="dinero"
+                etiquetas={ps[0]?.porDia.map((d) => fechaCorta(d.fecha)) ?? []}
+                series={ps.map((p) => ({ nombre: p.parqueo.nombre, color: COLOR_PARQUEO[p.parqueo.id]!, valores: p.porDia.map((d) => (d.documentos ? d.total : null)) }))}
+              />
+            </div>
+            <div className="card ch">
+              <h3>Ventas por tipo de vehículo (US$)</h3>
+              <p>Total del período</p>
+              <Grafico
+                tipo="bar"
+                formato="dinero"
+                etiquetas={ps[0]?.porTipo.map((t) => CORTO[t.tipo] ?? t.nombre) ?? []}
+                series={ps.map((p) => ({ nombre: p.parqueo.nombre, color: COLOR_PARQUEO[p.parqueo.id]!, valores: p.porTipo.map((t) => t.total) }))}
+              />
+            </div>
+          </div>
+          <div className="card" style={{ marginTop: 16 }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Detalle por tipo de vehículo y cajero</h3>
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr><th>Parqueo</th><th>Tipo</th><th className="n">Tiquetes</th><th className="n">Ventas</th><th className="n">% del parqueo</th></tr>
+                </thead>
+                <tbody>
+                  {ps.flatMap((p) =>
+                    p.porTipo.map((t) => (
+                      <tr key={p.parqueo.id + t.tipo}>
+                        <td>{p.parqueo.nombre}</td><td>{t.nombre}</td><td className="n">{entero(t.documentos)}</td><td className="n">{dinero(t.total)}</td><td className="n">{t.porcentaje.toFixed(1)} %</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <table style={{ marginTop: 14 }}>
+                <thead>
+                  <tr><th>Parqueo</th><th>Cajero</th><th className="n">Tiquetes</th><th className="n">Ventas</th></tr>
+                </thead>
+                <tbody>
+                  {ps.flatMap((p) =>
+                    p.porCajero.map((c) => (
+                      <tr key={p.parqueo.id + c.cajero}>
+                        <td>{p.parqueo.nombre}</td><td>{c.cajero}</td><td className="n">{entero(c.documentos)}</td><td className="n">{dinero(c.total)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
     </>
   );

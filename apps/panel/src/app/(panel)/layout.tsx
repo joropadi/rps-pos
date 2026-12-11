@@ -1,8 +1,9 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { COOKIE_SESION, verificarToken } from '@/lib/sesion';
 import { cerrarSesion } from '../acciones';
+import { BotonTema, Menu } from '../componentes';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,17 +13,32 @@ export default async function LayoutPanel({ children }: { children: ReactNode })
   return (
     <>
       <header className="top">
-        <img src="/logo.png" alt="Republic Parking System de Centro América" width={68} height={46} />
-        <nav>
-          <a href="/ventas">Ventas</a>
-          <a href="/salud">Estado del sistema</a>
-        </nav>
-        <span>{sesion.usuario}</span>
+        <div className="brand">
+          <img className="rlogo" src="/logo.png" alt="Republic Parking System de Centro América" width={77} height={52} />
+        </div>
+        <div className="who">
+          <span className="av">{sesion.usuario.slice(0, 2).toUpperCase()}</span>
+          <span>
+            <b>{sesion.usuario}</b>
+            <small>Panel de reportes</small>
+          </span>
+        </div>
+        <BotonTema />
         <form action={cerrarSesion}>
-          <button>Salir</button>
+          <button className="sw" type="submit">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />
+            </svg>
+            Salir
+          </button>
         </form>
       </header>
-      <main>{children}</main>
+      <div className="app">
+        <Suspense fallback={<nav />}>
+          <Menu />
+        </Suspense>
+        <main>{children}</main>
+      </div>
     </>
   );
 }

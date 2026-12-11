@@ -125,7 +125,11 @@ export class DteController {
     for (const r of resultados) {
       const p = preparados.find((x) => x.v.dte!.codigoGeneracion === r.codigoGeneracion);
       if (!p) continue;
-      await this.ventas.marcarDte(p.v.id, { numeroControl: p.v.dte!.numeroControl, codigoGeneracion: r.codigoGeneracion, sello: r.sello, estado: 'sellado' });
+      await this.ventas.marcarDte(
+        p.v.id,
+        { numeroControl: p.v.dte!.numeroControl, codigoGeneracion: r.codigoGeneracion, sello: r.sello, estado: 'sellado' },
+        true,
+      );
       transmitidas.push({ ventaId: p.v.id, sello: r.sello });
     }
     return { transmitidas };

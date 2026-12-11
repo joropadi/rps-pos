@@ -24,6 +24,9 @@ const centralCaida: ClienteCentral = {
   catalogos: async () => {
     throw new SinConexion('sin red');
   },
+  sincronizarTurnos: async () => {
+    throw new SinConexion('sin red');
+  },
 };
 
 describe('servidor local de caja', () => {

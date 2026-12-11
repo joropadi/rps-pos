@@ -1,0 +1,210 @@
+'use client';
+
+import { Chart, registerables } from 'chart.js';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+Chart.register(...registerables);
+
+/** Lee un color de las variables CSS del tema activo. */
+function colorCss(variable: string): string {
+  const s = document.createElement('span');
+  s.style.color = `var(--${variable})`;
+  s.style.display = 'none';
+  document.body.appendChild(s);
+  const c = getComputedStyle(s).color;
+  s.remove();
+  return c;
+}
+
+function useTema(): string {
+  const [modo, setModo] = useState('light');
+  useEffect(() => {
+    const r = document.documentElement;
+    const leer = () => setModo(r.dataset.mode ?? 'light');
+    leer();
+    const o = new MutationObserver(leer);
+    o.observe(r, { attributes: true, attributeFilter: ['data-mode'] });
+    return () => o.disconnect();
+  }, []);
+  return modo;
+}
+
+export interface Serie {
+  nombre: string;
+  valores: (number | null)[];
+  color: 's1' | 's2';
+}
+
+export function Grafico({ tipo, etiquetas, series, formato }: { tipo: 'line' | 'bar'; etiquetas: string[]; series: Serie[]; formato: 'dinero' | 'numero' }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const modo = useTema();
+  useEffect(() => {
+    if (!ref.current) return;
+    const linea = colorCss('line');
+    const mut = colorCss('mut');
+    const fmt = (v: number) => (formato === 'dinero' ? `$${Math.round(v).toLocaleString('en-US')}` : String(Math.round(v * 10) / 10));
+    const g = new Chart(ref.current, {
+      type: tipo,
+      data: {
+        labels: etiquetas,
+        datasets: series.map((s) => {
+          const c = colorCss(s.color);
+          return tipo === 'line'
+            ? { label: s.nombre, data: s.valores, borderColor: c, backgroundColor: c, borderWidth: 2, pointRadius: etiquetas.length < 3 ? 5 : 0, pointHoverRadius: 4 }
+            : { label: s.nombre, data: s.valores, backgroundColor: c, borderRadius: 4, borderSkipped: 'bottom' as const, maxBarThickness: 42 };
+        }),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${formato === 'dinero' ? `$${Number(c.parsed.y).toFixed(2)}` : c.parsed.y}` } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: mut, maxRotation: 0, autoSkipPadding: 14 }, border: { color: linea } },
+          y: { beginAtZero: true, grid: { color: linea }, ticks: { color: mut, callback: (v) => fmt(Number(v)) }, border: { display: false } },
+        },
+      },
+    });
+    return () => g.destroy();
+  }, [tipo, etiquetas, series, formato, modo]);
+  return (
+    <>
+      {series.length > 1 && (
+        <div className="lg">
+          {series.map((s) => (
+            <span key={s.nombre}>
+              <i style={{ background: `var(--${s.color})` }} />
+              {s.nombre}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="cv">
+        <canvas ref={ref} role="img" aria-label={series.map((s) => s.nombre).join(', ')} />
+      </div>
+    </>
+  );
+}
+
+export function Filtros({ periodos, parqueos, periodo, parqueo, children }: { periodos: { valor: string; etiqueta: string }[]; parqueos: { valor: string; etiqueta: string }[]; periodo: string; parqueo: string; children?: ReactNode }) {
+  const router = useRouter();
+  const ruta = usePathname();
+  const params = useSearchParams();
+  const cambiar = (clave: string, valor: string) => {
+    const p = new URLSearchParams(params.toString());
+    p.set(clave, valor);
+    router.push(`${ruta}?${p}`);
+  };
+  return (
+    <div className="filters">
+      <label className="fld">
+        Período
+        <select value={periodo} onChange={(e) => cambiar('periodo', e.target.value)}>
+          {periodos.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+          ))}
+        </select>
+      </label>
+      <label className="fld">
+        Parqueo
+        <select value={parqueo} onChange={(e) => cambiar('parqueo', e.target.value)}>
+          {parqueos.map((o) => (
+            <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
+          ))}
+        </select>
+      </label>
+      {children}
+    </div>
+  );
+}
+
+export function CopiarCsv({ csv, filas }: { csv: string; filas: number }) {
+  const [msg, setMsg] = useState('');
+  return (
+    <>
+      <button
+        className="btn"
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(csv);
+            setMsg(`${filas} filas copiadas`);
+          } catch {
+            setMsg('El navegador no permitió copiar');
+          }
+        }}
+      >
+        Copiar CSV
+      </button>
+      <span style={{ fontSize: 13, color: 'var(--mut)', paddingBottom: 12 }}>{msg}</span>
+    </>
+  );
+}
+
+const SOL = 'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z';
+const LUNA = 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z';
+
+export function BotonTema() {
+  const modo = useTema();
+  const oscuro = modo === 'dark';
+  return (
+    <button
+      className="sw"
+      type="button"
+      aria-label={oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+      onClick={() => {
+        const m = oscuro ? 'light' : 'dark';
+        document.documentElement.dataset.mode = m;
+        try {
+          localStorage.setItem('rps-mode', m);
+        } catch {
+          // sin almacenamiento
+        }
+      }}
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+        <path d={oscuro ? SOL : LUNA} />
+      </svg>
+      <span>{oscuro ? 'Claro' : 'Oscuro'}</span>
+    </button>
+  );
+}
+
+const ICONOS: Record<string, string> = {
+  ventas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  ocupacion: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+  cierres: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  contingencia: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+  fugas: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+  libro: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  salud: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+};
+
+const MENU = [
+  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['cierres', 'Cierres de caja'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas']]],
+  ['Sistema', [['salud', 'Estado del sistema']]],
+] as const;
+
+export function Menu() {
+  const ruta = usePathname();
+  const params = useSearchParams();
+  // Conserva el periodo y el parqueo al cambiar de reporte.
+  const q = params.toString() ? `?${params}` : '';
+  return (
+    <nav>
+      {MENU.map(([grupo, items]) => (
+        <div key={grupo}>
+          <h4>{grupo}</h4>
+          {items.map(([id, nombre]) => (
+            <a key={id} href={`/${id}${q}`} className={ruta === `/${id}` ? 'on' : ''} aria-current={ruta === `/${id}` ? 'page' : undefined}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONOS[id] ?? '' }} />
+              {nombre}
+            </a>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}

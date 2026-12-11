@@ -11,7 +11,7 @@ import {
   type TablaTarifas,
   type TipoVehiculo,
 } from '@rps/tarifas';
-import { SinConexion, type ClienteCentral, type VentaParaCentral } from './central';
+import { SinConexion, type ClienteCentral, type TurnoParaCentral, type VentaParaCentral } from './central';
 import { siguienteCorrelativo, transaccion, type Db } from './db';
 import { anioLocal, isoLocal } from './tiempo';
 import { tiqueteBoleto, tiqueteCorte, tiqueteFactura, type Corte, type DatosEmisor, type Tiquete } from './tiquetes';
@@ -371,6 +371,39 @@ export class Caja {
       });
     }
     return selladas;
+  }
+
+  /** Sube a la central los cortes de caja cerrados que aún no envió. */
+  async sincronizarTurnos(): Promise<number> {
+    const filas = this.db.prepare('SELECT id FROM turnos WHERE cerrado_en IS NOT NULL AND sincronizado = 0 ORDER BY cerrado_en LIMIT 100').all() as { id: string }[];
+    if (!filas.length) return 0;
+    const turnos: TurnoParaCentral[] = filas.map(({ id }) => {
+      const c = this.corte(id);
+      const t = this.db.prepare('SELECT autorizado_por FROM turnos WHERE id = ?').get(id) as { autorizado_por: string | null };
+      return {
+        id,
+        cajero: c.cajero,
+        abiertoEn: c.abiertoEn,
+        cerradoEn: c.cerradoEn!,
+        fondo: c.fondoC / 100,
+        documentos: c.documentos,
+        totalVentas: c.totalC / 100,
+        declarado: (c.declaradoC ?? 0) / 100,
+        diferencia: (c.diferenciaC ?? 0) / 100,
+        contingenciaTraspasada: c.contingenciaPendiente,
+        autorizadoPor: t.autorizado_por,
+      };
+    });
+    try {
+      await this.o.central.sincronizarTurnos(turnos);
+    } catch (e) {
+      if (e instanceof SinConexion) return 0;
+      throw e;
+    }
+    transaccion(this.db, () => {
+      for (const t of turnos) this.db.prepare('UPDATE turnos SET sincronizado = 1 WHERE id = ?').run(t.id);
+    });
+    return turnos.length;
   }
 
   /** Sube a la central las ventas aún no sincronizadas. */

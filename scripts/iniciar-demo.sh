@@ -33,10 +33,13 @@ if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.j
   npm ci --no-audit --no-fund
 fi
 
-# 3. Compilación (solo si falta)
-if [ ! -f apps/central/dist/main.js ] || [ ! -f apps/caja/dist/main.js ] || [ ! -f apps/panel/.next/standalone/apps/panel/server.js ]; then
+# 3. Compilación (si falta o si el código cambió desde la última vez)
+MARCA="$RAIZ/.demo/compilado"
+if [ ! -f "$MARCA" ] || [ ! -f apps/panel/.next/standalone/apps/panel/server.js ] || \
+   [ -n "$(find packages/*/src apps/*/src apps/*/public apps/central/migraciones apps/central/scripts -newer "$MARCA" -type f 2>/dev/null | head -1)" ]; then
   echo "Compilando..."
   npm run build
+  touch "$MARCA"
 fi
 STANDALONE="apps/panel/.next/standalone/apps/panel"
 rm -rf "$STANDALONE/public" "$STANDALONE/.next/static"
@@ -67,9 +70,10 @@ for puerto in 3000 3001 8080; do
 done
 
 # 5. Servicios
+echo "Cargando 3 meses de datos de demo en la API central (menos de un minuto)..."
 (cd apps/central && PORT=3000 node scripts/dev-memoria.js) > "$LOGS/central.log" 2>&1 &
 PIDS+=($!)
-for _ in $(seq 1 30); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null 2>&1 && break; sleep 1; done
+for _ in $(seq 1 180); do curl -fs http://127.0.0.1:3000/api/v1/salud >/dev/null 2>&1 && break; sleep 1; done
 
 (cd apps/caja && PARQUEO=octava CENTRAL_URL=http://127.0.0.1:3000 CAJA_ID=octava-1 CAJA_CLAVE=local-octava \
   SECRETO_QR=demo-secreto PIN_ADMIN=4321 TOKEN_CAMARA=demo DB_RUTA="$RAIZ/.demo/caja.sqlite" \
@@ -89,7 +93,7 @@ echo "  Caja:  http://127.0.0.1:8080   (PIN de administrador: 4321)"
 echo "  Panel: http://127.0.0.1:3001   (usuario: admin  clave: Clave-Demo-2026)"
 echo "  Tiquetes impresos: .demo/impresiones.txt   Registros: .demo/logs/"
 echo
-echo "La API central usa base en memoria: las ventas del panel se borran al detener la demo."
+echo "La API central usa base en memoria con 3 meses de datos ficticios; lo que registre se borra al detener la demo."
 echo "Deje esta ventana abierta. Ctrl+C o cerrar la ventana detiene todo."
 if command -v open >/dev/null 2>&1; then
   open http://127.0.0.1:8080

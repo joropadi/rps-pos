@@ -1,0 +1,53 @@
+import { intentar, reporte } from '@/lib/central';
+import { dinero, fecha, hora } from '@/lib/formato';
+import { leerFiltro } from '@/lib/periodo';
+import { Aviso, Encabezado } from '../encabezado';
+
+export default async function Cierres({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string }> }) {
+  const f = leerFiltro(await searchParams);
+  const { datos, error } = await intentar(() => reporte.cierres(f));
+  const turnos = datos?.turnos ?? [];
+  const conDiferencia = turnos.filter((t) => t.diferencia !== 0).length;
+  return (
+    <>
+      <Encabezado titulo="Cierres de caja" sub="Un corte por turno y cajero; diferencias entre efectivo declarado y sistema" filtro={f} />
+      <Aviso error={error} />
+      {datos && (
+        <div className="card scroll">
+          {turnos.length ? (
+            <>
+              <p style={{ margin: '0 0 10px' }}>
+                {turnos.length} cortes en el período; {conDiferencia} con diferencia.
+              </p>
+              <table>
+                <thead>
+                  <tr><th>Fecha</th><th>Parqueo</th><th>Cajero</th><th>Turno</th><th className="n">Docs.</th><th className="n">Sistema</th><th className="n">Declarado</th><th className="n">Diferencia</th></tr>
+                </thead>
+                <tbody>
+                  {turnos.slice(0, 300).map((t) => (
+                    <tr key={t.id}>
+                      <td>{fecha(t.fecha)}</td>
+                      <td>{t.parqueo.nombre}</td>
+                      <td>
+                        {t.cajero}
+                        {t.autorizadoPor && <> <span className="tag warn">Cierre autorizado</span></>}
+                      </td>
+                      <td>{hora(t.abiertoEn)}–{hora(t.cerradoEn)}</td>
+                      <td className="n">{t.documentos}</td>
+                      <td className="n">{dinero(t.totalVentas)}</td>
+                      <td className="n">{dinero(t.declarado - t.fondo)}</td>
+                      <td className="n" style={{ color: t.diferencia ? 'var(--bad)' : 'var(--ok)' }}>{dinero(t.diferencia)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {turnos.length > 300 && <p className="sub" style={{ marginTop: 8 }}>Mostrando 300 de {turnos.length} cortes.</p>}
+            </>
+          ) : (
+            <p className="vacio">Sin cierres de caja en el período.</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

@@ -9,6 +9,7 @@ import { MotorDte, MotorDteHttp, MotorDteSimulado } from './dte/motor-dte';
 import { ReportesController } from './reportes/reportes.controller';
 import { SaludController } from './salud/salud.controller';
 import { SyncController } from './ventas/sync.controller';
+import { SyncTurnosController, TurnosRepository } from './ventas/turnos';
 import { VentasRepository } from './ventas/ventas.repository';
 
 export function crearMotorDte(config: Config): MotorDte {
@@ -22,12 +23,13 @@ export class AppModule {
   static con(config: Config, pool: Pool, motor: MotorDte = crearMotorDte(config)): DynamicModule {
     return {
       module: AppModule,
-      controllers: [SaludController, SyncController, DteController, CatalogosController, ReportesController],
+      controllers: [SaludController, SyncController, SyncTurnosController, DteController, CatalogosController, ReportesController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: POOL, useValue: pool },
         { provide: MotorDte, useValue: motor },
         VentasRepository,
+        TurnosRepository,
         CajaGuard,
         AdminGuard,
       ],

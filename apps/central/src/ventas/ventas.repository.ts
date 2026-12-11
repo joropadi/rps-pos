@@ -24,6 +24,9 @@ export interface VentaRegistro {
   dteCodigoGeneracion: string | null;
   dteSello: string | null;
   dteEstado: 'pendiente' | 'sellado' | 'contingencia';
+  /** Se emitió sin conexión; se conserva aunque después quede sellada. */
+  emitidaEnContingencia?: boolean;
+  transmitidaEn?: string | null;
 }
 
 export interface FilaVentasDiarias {
@@ -54,14 +57,15 @@ export class VentasRepository {
       const r = await this.pool.query(
         `INSERT INTO ventas (id, parqueo_id, caja_id, boleto, placa, tipo_vehiculo, entrada, salida, fecha_operacion,
            boleto_perdido, total, gravada, iva, total_calculado, observada, forma_pago, cajero,
-           dte_numero_control, dte_codigo_generacion, dte_sello, dte_estado)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+           dte_numero_control, dte_codigo_generacion, dte_sello, dte_estado, emitida_en_contingencia, transmitida_en)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
          ON CONFLICT (id) DO NOTHING
          RETURNING id`,
         [
           v.id, v.parqueoId, v.cajaId, v.boleto, v.placa, v.tipo, v.entrada, v.salida, v.fechaOperacion,
           v.boletoPerdido, v.total, v.gravada, v.iva, v.totalCalculado, v.observada, v.formaPago, v.cajero,
           v.dteNumeroControl, v.dteCodigoGeneracion, v.dteSello, v.dteEstado,
+          v.emitidaEnContingencia ?? v.dteEstado === 'contingencia', v.transmitidaEn ?? null,
         ],
       );
       if (r.rows.length > 0) insertados.push(v.id);
@@ -69,10 +73,17 @@ export class VentasRepository {
     return insertados;
   }
 
-  async marcarDte(id: string, dte: { numeroControl: string; codigoGeneracion: string; sello: string | null; estado: string }): Promise<boolean> {
+  async marcarDte(
+    id: string,
+    dte: { numeroControl: string; codigoGeneracion: string; sello: string | null; estado: string },
+    emitidaEnContingencia = false,
+  ): Promise<boolean> {
     const r = await this.pool.query(
-      'UPDATE ventas SET dte_numero_control = $2, dte_codigo_generacion = $3, dte_sello = $4, dte_estado = $5 WHERE id = $1',
-      [id, dte.numeroControl, dte.codigoGeneracion, dte.sello, dte.estado],
+      `UPDATE ventas SET dte_numero_control = $2, dte_codigo_generacion = $3, dte_sello = $4, dte_estado = $5,
+         emitida_en_contingencia = (emitida_en_contingencia OR $6),
+         transmitida_en = CASE WHEN (emitida_en_contingencia OR $6) AND $5 = 'sellado' THEN NOW() ELSE transmitida_en END
+       WHERE id = $1`,
+      [id, dte.numeroControl, dte.codigoGeneracion, dte.sello, dte.estado, emitidaEnContingencia],
     );
     return Boolean(r.rowCount);
   }
@@ -112,4 +123,57 @@ export class VentasRepository {
     const x = r.rows[0];
     return x ? { id: x.id, parqueoId: x.parqueo_id, total: num(x.total), dteEstado: x.dte_estado } : null;
   }
+
+  /** Filas crudas para los reportes del panel (máximo un año por consulta). */
+  async ventasParaReporte(desde: string, hasta: string, parqueoId?: string): Promise<FilaReporte[]> {
+    const params: unknown[] = [desde, hasta];
+    let filtro = '';
+    if (parqueoId) {
+      params.push(parqueoId);
+      filtro = 'AND parqueo_id = $3';
+    }
+    const r = await this.pool.query(
+      `SELECT parqueo_id, caja_id, fecha_operacion, tipo_vehiculo, cajero, entrada, salida, total, gravada, iva,
+              boleto_perdido, observada, emitida_en_contingencia, transmitida_en, dte_estado, dte_numero_control
+         FROM ventas WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}`,
+      params,
+    );
+    return r.rows.map((x) => ({
+      parqueoId: x.parqueo_id,
+      cajaId: x.caja_id,
+      fecha: fecha(x.fecha_operacion),
+      tipo: x.tipo_vehiculo,
+      cajero: x.cajero,
+      entrada: new Date(x.entrada).getTime(),
+      salida: new Date(x.salida).getTime(),
+      total: num(x.total),
+      gravada: num(x.gravada),
+      iva: num(x.iva),
+      boletoPerdido: Boolean(x.boleto_perdido),
+      observada: Boolean(x.observada),
+      contingencia: Boolean(x.emitida_en_contingencia),
+      transmitidaEn: x.transmitida_en ? new Date(x.transmitida_en).getTime() : null,
+      pendiente: x.dte_estado !== 'sellado',
+      numeroControl: x.dte_numero_control ?? null,
+    }));
+  }
+}
+
+export interface FilaReporte {
+  parqueoId: string;
+  cajaId: string;
+  fecha: string;
+  tipo: string;
+  cajero: string;
+  entrada: number;
+  salida: number;
+  total: number;
+  gravada: number;
+  iva: number;
+  boletoPerdido: boolean;
+  observada: boolean;
+  contingencia: boolean;
+  transmitidaEn: number | null;
+  pendiente: boolean;
+  numeroControl: string | null;
 }

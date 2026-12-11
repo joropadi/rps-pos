@@ -178,4 +178,69 @@ describe('API central', () => {
       await request(app.getHttpServer()).get('/api/v1/reportes/ventas-diarias?desde=2026-12-31&hasta=2026-12-01').set(ADMIN).expect(400);
     });
   });
+
+  describe('reportes del panel', () => {
+    const q = '?desde=2026-12-10&hasta=2026-12-10';
+    beforeEach(async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/sync/ventas')
+        .set(CAJA_OCTAVA)
+        .send({
+          ventas: [
+            venta(),
+            venta({ tipo: 'moto', placa: 'M1', entrada: '2026-12-10T08:00:00-06:00', salida: '2026-12-10T10:30:00-06:00', total: 3, cajero: 'Carlos' }),
+            venta({ boletoPerdido: true, entrada: '2026-12-10T09:00:00-06:00', salida: '2026-12-10T09:30:00-06:00', total: 3 }),
+          ],
+        })
+        .expect(200);
+      const c = venta({ dte: { numeroControl: 'DTE-01-S002P001-900000000000001', codigoGeneracion: randomUUID().toUpperCase(), sello: null, estado: 'contingencia' } });
+      await request(app.getHttpServer()).post('/api/v1/dte/contingencia').set(CAJA_OCTAVA).send({ ventas: [c] }).expect(200);
+    });
+
+    it('resume KPIs, tipos y cajeros por parqueo', async () => {
+      const r = await request(app.getHttpServer()).get(`/api/v1/reportes/resumen${q}`).set(ADMIN).expect(200);
+      const [octava, cruz] = r.body.parqueos;
+      expect(octava.kpis).toMatchObject({ total: 12, documentos: 4, ticketPromedio: 3, contingencia: 1, boletosPerdidos: 1, diasOperados: 1 });
+      expect(octava.porTipo.find((t: { tipo: string }) => t.tipo === 'moto')).toMatchObject({ documentos: 1, total: 3, porcentaje: 25 });
+      expect(octava.porCajero[0]).toEqual({ cajero: 'Ana López', documentos: 3, total: 9 });
+      expect(octava.porDia).toEqual([{ fecha: '2026-12-10', documentos: 4, total: 12 }]);
+      expect(cruz.kpis.documentos).toBe(0);
+      expect(r.body.anterior).toEqual({ desde: '2026-12-09', hasta: '2026-12-09' });
+    });
+
+    it('calcula entradas por hora y ocupación', async () => {
+      const r = await request(app.getHttpServer()).get(`/api/v1/reportes/ocupacion${q}&parqueo=octava`).set(ADMIN).expect(200);
+      const o = r.body.parqueos[0];
+      expect(o.entradasPorHora[18]).toBe(2);
+      expect(o.ocupacion[4][19]).toBe(2); // jueves 19:00: dos vehículos dentro
+      expect(o.pico.vehiculos).toBe(2);
+    });
+
+    it('agrupa la contingencia en eventos con su transmisión', async () => {
+      const r = await request(app.getHttpServer()).get(`/api/v1/reportes/contingencia${q}`).set(ADMIN).expect(200);
+      expect(r.body.eventos).toHaveLength(1);
+      expect(r.body.eventos[0]).toMatchObject({ documentos: 1, pendientes: 0, parqueo: { id: 'octava' } });
+      expect(r.body.eventos[0].transmitidaEn).toBeTruthy();
+    });
+
+    it('arma el libro de ventas con el rango de números de control', async () => {
+      const r = await request(app.getHttpServer()).get(`/api/v1/reportes/libro-ventas${q}`).set(ADMIN).expect(200);
+      expect(r.body.filas).toEqual([
+        expect.objectContaining({ fecha: '2026-12-10', documentos: 4, total: 12, del: 'DTE-01-S002P001-900000000000001', al: 'DTE-01-S002P001-900000000000001' }),
+      ]);
+      expect(r.body.filas[0].gravada + r.body.filas[0].iva).toBeCloseTo(12, 5);
+    });
+
+    it('recibe cierres de caja sin duplicar y los lista', async () => {
+      const turno = {
+        id: randomUUID(), cajero: 'Ana López', abiertoEn: '2026-12-10T06:00:00-06:00', cerradoEn: '2026-12-10T14:00:00-06:00',
+        fondo: 25, documentos: 3, totalVentas: 9, declarado: 33.5, diferencia: -0.5,
+      };
+      const r1 = await request(app.getHttpServer()).post('/api/v1/sync/turnos').set(CAJA_OCTAVA).send({ turnos: [turno] }).expect(200);
+      expect(r1.body).toEqual({ recibidos: 1, nuevos: 1, duplicados: 0 });
+      await request(app.getHttpServer()).post('/api/v1/sync/turnos').set(CAJA_OCTAVA).send({ turnos: [turno] }).expect(200);
+      const r = await request(app.getHttpServer()).get(`/api/v1/reportes/cierres${q}`).set(ADMIN).expect(200);
+      expect(r.body.turnos).toEqual([expect.objectContaining({ cajero: 'Ana López', totalVentas: 9, diferencia: -0.5, parqueo: { id: 'octava', nombre: 'La Octava' } })]);
+    });
+  });
 });

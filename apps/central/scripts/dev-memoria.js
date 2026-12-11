@@ -8,6 +8,7 @@ const { newDb } = require('pg-mem');
 const { AppModule } = require('../dist/app.module');
 const { leerConfig } = require('../dist/config');
 const { migrar } = require('../dist/db/db');
+const { sembrarDemo } = require('../dist/demo/semilla');
 
 (async () => {
   const env = {
@@ -18,6 +19,11 @@ const { migrar } = require('../dist/db/db');
   const { Pool } = newDb().adapters.createPg();
   const pool = new Pool();
   await migrar(pool);
+  if (env.SEMILLA_DEMO !== 'false') {
+    const t0 = Date.now();
+    const r = await sembrarDemo(pool);
+    Logger.log(`Datos de demo: ${r.ventas} ventas y ${r.turnos} cierres en ${Math.round((Date.now() - t0) / 1000)} s`, 'Central');
+  }
   const config = leerConfig(env);
   const app = await NestFactory.create(AppModule.con(config, pool));
   app.setGlobalPrefix('api/v1');

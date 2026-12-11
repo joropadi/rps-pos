@@ -1,33 +1,28 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { iniciarSesion } from '../acciones';
 
 export function FormularioLogin() {
   const [estado, accion, enviando] = useActionState(iniciarSesion, undefined);
+  const [ver, setVer] = useState(false);
   return (
-    <form action={accion}>
-      <img src="/logo.png" alt="Republic Parking System de Centro América" width={94} height={64} />
-      <div>
-        <h1>Panel de reportes</h1>
-        <p className="sub" style={{ margin: 0 }}>Ingrese con su usuario</p>
-      </div>
-      <label>
+    <form className="lg-box" action={accion}>
+      <h1>Iniciar sesión</h1>
+      <p className="sub">Ingrese su usuario y contraseña</p>
+      <label className="fld">
         Usuario
-        <input name="usuario" autoComplete="username" autoCapitalize="none" required />
+        <input name="usuario" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
       </label>
-      <label>
+      <label className="fld">
         Contraseña
-        <input name="clave" type="password" autoComplete="current-password" required />
+        <span className="pw">
+          <input name="clave" type={ver ? 'text' : 'password'} autoComplete="current-password" required />
+          <button type="button" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : 'Mostrar'}</button>
+        </span>
       </label>
-      {estado?.error && (
-        <p role="alert" style={{ color: 'var(--bad)', margin: 0 }}>
-          {estado.error}
-        </p>
-      )}
-      <button className="btn" disabled={enviando}>
-        {enviando ? 'Entrando…' : 'Entrar'}
-      </button>
+      <div className="lg-err" role="alert">{estado?.error ?? ''}</div>
+      <button className="btn pri lg" disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
     </form>
   );
 }

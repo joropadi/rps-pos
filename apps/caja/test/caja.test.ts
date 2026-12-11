@@ -28,6 +28,12 @@ class CentralFalsa implements ClienteCentral {
     this.contingencia.push(...vs);
     return vs.map((v) => ({ ventaId: v.id, sello: `SELLO-C-${v.boleto}` }));
   }
+  turnos: unknown[] = [];
+  async sincronizarTurnos(ts: unknown[]) {
+    if (!this.enLinea) throw new SinConexion('sin red');
+    this.turnos.push(...ts);
+    return {};
+  }
   async catalogos() {
     if (!this.enLinea) throw new SinConexion('sin red');
     return { tarifas: { ...(await import('@rps/tarifas')).TARIFAS_RPS_2026, boletoPerdido: 3 } };
@@ -187,6 +193,20 @@ describe('Caja', () => {
       expect(corte.contingenciaPendiente).toBe(1);
       expect(caja.colaContingencia()).toHaveLength(1);
     });
+  });
+
+  it('envía los cierres de caja a la central una sola vez', async () => {
+    caja.abrirTurno('Ana López', 25);
+    const { boleto } = caja.emitirBoleto({ placa: 'P1' });
+    await caja.cobrar(boleto.numero, { recibido: 1 });
+    expect(await caja.sincronizarTurnos()).toBe(0);
+    caja.cerrarTurno({ declarado: 26 });
+    central.enLinea = false;
+    expect(await caja.sincronizarTurnos()).toBe(0);
+    central.enLinea = true;
+    expect(await caja.sincronizarTurnos()).toBe(1);
+    expect(await caja.sincronizarTurnos()).toBe(0);
+    expect(central.turnos[0]).toMatchObject({ cajero: 'Ana López', fondo: 25, documentos: 1, totalVentas: 1, declarado: 26, diferencia: 0 });
   });
 
   it('sincroniza solo ventas pendientes y tolera la falta de red', async () => {

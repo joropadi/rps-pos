@@ -63,6 +63,12 @@ export function abrirDb(ruta: string): Db {
   const db = new sqlite.DatabaseSync(ruta);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
   db.exec(ESQUEMA);
+  // Columnas agregadas después de la primera versión.
+  try {
+    db.exec('ALTER TABLE turnos ADD COLUMN sincronizado INTEGER NOT NULL DEFAULT 0');
+  } catch {
+    // ya existe
+  }
   return db;
 }
 

@@ -63,7 +63,8 @@ async function iniciar() {
     try {
       const selladas = await caja.transmitirContingencia();
       const enviadas = await caja.sincronizar();
-      if (selladas || enviadas) console.log(`Sincronización: ${selladas} DTE de contingencia, ${enviadas} ventas`);
+      const turnos = await caja.sincronizarTurnos();
+      if (selladas || enviadas || turnos) console.log(`Sincronización: ${selladas} DTE de contingencia, ${enviadas} ventas, ${turnos} cierres`);
     } catch (e) {
       console.error('Sincronización:', e instanceof Error ? e.message : e);
     }

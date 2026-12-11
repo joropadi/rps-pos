@@ -66,6 +66,11 @@ describe('caja ↔ central', () => {
     expect(caja.colaContingencia()).toHaveLength(0);
     expect(await caja.sincronizar()).toBe(0);
 
+    caja.cerrarTurno({ declarado: 29 });
+    expect(await caja.sincronizarTurnos()).toBe(1);
+    const cierres = await request(app.getHttpServer()).get('/api/v1/reportes/cierres?desde=2026-12-10&hasta=2026-12-10').set('x-admin-key', 'adm').expect(200);
+    expect(cierres.body.turnos[0]).toMatchObject({ cajero: 'Ana López', totalVentas: 4, declarado: 29, diferencia: 0 });
+
     const r = await request(app.getHttpServer())
       .get('/api/v1/reportes/ventas-diarias?desde=2026-12-10&hasta=2026-12-10&parqueo=octava')
       .set('x-admin-key', 'adm')
