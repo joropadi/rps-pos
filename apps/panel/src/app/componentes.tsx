@@ -245,6 +245,7 @@ const ICONOS: Record<string, string> = {
   abonos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   cobros: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
   mensual: '<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11M14 13h3M14 16h3"/>',
+  camaras: '<path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4"/>',
   tendencias: '<path d="M3 17l5-6 4 3 6-8 3 3"/><path d="M3 21h18"/>',
   indicadores: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   control: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
@@ -256,7 +257,7 @@ const MENU = [
   ['Oficina', [['factura', 'Facturación detallada'], ['documentos', 'Documentos emitidos'], ['clientes', 'Clientes'], ['abonos', 'Abonados'], ['cobros', 'Cuentas por cobrar']]],
   ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas'], ['indicadores', 'Indicadores (KPIs)'], ['tendencias', 'Tablero de indicadores']]],
   ['Mensual', [['mensual', 'Cierre mensual e IVA'], ['control', 'Control de operación']]],
-  ['Administración', [['tarifas', 'Tarifas'], ['reglas', 'Convenios y eventos'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
+  ['Administración', [['tarifas', 'Tarifas'], ['reglas', 'Convenios y eventos'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['camaras', 'Cámaras de placas'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
 ] as const;
 
 export function Menu({ permitidas }: { permitidas: string[] }) {

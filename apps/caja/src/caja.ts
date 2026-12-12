@@ -1,3 +1,4 @@
+import type { CamaraCaja } from './lector';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   TARIFAS_RPS_2026,
@@ -221,6 +222,11 @@ export class Caja {
     this.db.prepare('INSERT INTO config (clave, valor) VALUES (?, ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor').run(clave, JSON.stringify(valor));
   }
 
+  /** Cámaras de placas de esta caja, configuradas en el panel (Administración › Cámaras). */
+  camaras(): CamaraCaja[] {
+    return this.config<CamaraCaja[]>('camaras') ?? [];
+  }
+
   /** Usuarios descargados de la central (cajeros de este parqueo y administradores). */
   usuarios(): UsuarioCaja[] {
     return this.config<UsuarioCaja[]>('usuarios') ?? [];
@@ -288,6 +294,7 @@ export class Caja {
         eventos?: EventoTarifa[];
         abonados?: { placa: string; cliente: string; hasta: string }[];
         clientes?: ClienteCaja[];
+        camaras?: CamaraCaja[];
       };
       if (!cat.tarifas) return false;
       transaccion(this.db, () => {
@@ -299,6 +306,7 @@ export class Caja {
         if (cat.eventos) this.guardarConfig('eventos', cat.eventos);
         if (cat.abonados) this.guardarConfig('abonados', cat.abonados);
         if (cat.clientes) this.guardarConfig('clientes', cat.clientes);
+        if (cat.camaras) this.guardarConfig('camaras', cat.camaras);
       });
       return true;
     } catch {

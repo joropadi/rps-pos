@@ -27,6 +27,7 @@ export const SECCIONES = {
   reglas: ['Administrador'],
   usuarios: ['Administrador'],
   parqueos: ['Administrador'],
+  camaras: ['Administrador'],
   bitacora: ['Administrador', 'Supervisor'],
   salud: ['Administrador', 'Supervisor'],
   cuenta: ['Administrador', 'Supervisor', 'Facturación oficina', 'Consulta'],

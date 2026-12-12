@@ -1,6 +1,7 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { CLASES_PLACA, TIPOS_VEHICULO, tarifaVigente } from '@rps/tarifas';
 import { TarifasRepository, trabajaEn, UsuariosRepository } from '../admin/administracion';
+import { CamarasConfigRepository } from '../admin/camaras';
 import { cargarParqueos } from '../admin/parqueos';
 import { CajaActual, CajaGuard } from '../comun/auth';
 import { PARQUEOS, type Caja } from '../config';
@@ -20,6 +21,7 @@ export class CatalogosController {
     @Inject(POOL) private readonly pool: Pool,
     private readonly reglas: ReglasRepository,
     private readonly oficina: OficinaRepository,
+    private readonly camaras: CamarasConfigRepository,
   ) {}
 
   @Get()
@@ -40,6 +42,8 @@ export class CatalogosController {
       usuarios,
       ...reglas,
       clientes,
+      // Cámaras de placas de esta caja (sin contraseñas: la de una cámara IP vive en la caja).
+      camaras: (await this.camaras.paraCaja(caja.id)).map(({ id, carril, nombre, fuente, dispositivo, url, usuario, votos, confianza }) => ({ id, carril, nombre, fuente, dispositivo, url, usuario, votos, confianza })),
       tiposVehiculo: TIPOS_VEHICULO,
       clasesPlaca: CLASES_PLACA,
     };

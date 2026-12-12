@@ -373,5 +373,12 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
     if (!fechaLocal(new Date(d.emitido_en).getTime()).endsWith('-01')) continue;
     await pool.query('UPDATE documentos SET abono_id = $2, periodo_abono = $3 WHERE id = $1', [d.id, d.cliente_id === clientes[1]!.id ? abonoFlota : abonoGobierno, fechaLocal(new Date(d.emitido_en).getTime()).slice(0, 7)]);
   }
+  // Cámaras de placas de la demo: la de cada computadora de caja, en el carril de entrada.
+  await pool.query(
+    `INSERT INTO camaras_config (id, parqueo_id, caja_id, carril, nombre, fuente, votos, confianza, actualizada_por) VALUES
+     ('cam-octava-entrada', 'octava', 'octava-1', 'entrada', 'Entrada La Octava', 'navegador', 3, 0.6, 'demo'),
+     ('cam-cruzroja-entrada', 'cruzroja', 'cruzroja-1', 'entrada', 'Entrada Cruz Roja', 'navegador', 3, 0.6, 'demo')
+     ON CONFLICT (id) DO NOTHING`,
+  );
   return { ventas: ventas.length, turnos };
 }

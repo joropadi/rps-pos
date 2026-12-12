@@ -1,3 +1,4 @@
+import type { Lector } from './lector';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { join } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
@@ -24,6 +25,8 @@ export interface OpcionesServidor {
   demo?: { central: CentralSimulable; claveUsuarios: string };
   /** Servicio local de lectura de placas (apps/lpr) para el visor de cámara de la caja. */
   lprUrl?: string;
+  /** Inicia el lector de placas desde el botón de la caja. */
+  lector?: Lector;
   /** Para pruebas: reloj del bloqueo por intentos. */
   reloj?: () => number;
 }
@@ -316,12 +319,26 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
   // imágenes al servicio de placas local; si el servicio lee de una cámara IP, la página muestra su video.
   const lpr = (o.lprUrl ?? 'http://127.0.0.1:8090').replace(/\/$/, '');
   r.get('/visor/estado', async (_req, res) => {
+    const conf = caja.camaras().find((c) => c.carril === 'entrada') ?? null;
+    const base = {
+      url: lpr,
+      configurada: conf ? { nombre: conf.nombre, fuente: conf.fuente } : null,
+      puedeIniciar: Boolean(o.lector?.disponible),
+      iniciando: Boolean(o.lector?.iniciando('entrada')),
+    };
     try {
       const x = (await (await fetch(`${lpr}/lecturas`, { signal: AbortSignal.timeout(1500) })).json()) as Record<string, unknown>;
-      res.json({ disponible: true, url: lpr, fuente: x.fuente, camara: x.camara, fps: x.fps, caja: x.caja, lecturas: x.lecturas });
+      res.json({ ...base, disponible: true, fuente: x.fuente, camara: x.camara, fps: x.fps, caja: x.caja, lecturas: x.lecturas });
     } catch {
-      res.json({ disponible: false, url: lpr });
+      res.json({ ...base, disponible: false });
     }
+  });
+  /** Botón «Iniciar lector de placas»: arranca el lector de cada cámara configurada para esta caja. */
+  r.post('/visor/iniciar', (req: ReqSesion, res) => {
+    if (!o.lector?.disponible) throw new ErrorCaja('LECTOR', 'Esta computadora no tiene instalado el lector de placas. Pida a soporte que lo instale.');
+    const iniciados = o.lector.iniciar(caja.camaras());
+    caja.bitacora(req.usuario!.usuario, `Inicio del lector de placas: ${iniciados.map((x) => `${x.carril} (${x.fuente}, puerto ${x.puerto})`).join(', ')}`);
+    res.json({ iniciados });
   });
   r.post('/visor/analizar', express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '8mb' }), async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new ErrorCaja('DATOS', 'Imagen vacía.');

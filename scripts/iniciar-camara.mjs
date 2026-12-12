@@ -24,7 +24,9 @@ const VENV = join(RAIZ, '.demo', 'lpr-venv');
 const PY = WIN ? join(VENV, 'Scripts', 'python.exe') : join(VENV, 'bin', 'python');
 const REQ = join(RAIZ, 'apps', 'lpr', 'requirements.txt');
 const PUERTO = process.env.LPR_PUERTO || '8090';
-const args = process.argv.slice(2);
+// --sin-abrir: no abre la página del lector (la usa la caja cuando lo inicia desde su botón).
+const sinAbrir = process.argv.includes('--sin-abrir');
+const args = process.argv.slice(2).filter((a) => a !== '--sin-abrir');
 mkdirSync(join(RAIZ, '.demo', 'logs'), { recursive: true });
 const LOG = join(RAIZ, '.demo', 'logs', 'camara.log');
 const log = (m) => {
@@ -90,8 +92,8 @@ if (!conImagen) {
     s.listen(Number(PUERTO), '127.0.0.1', () => s.close(() => ok(true)));
   });
   if (!libre) {
-    log('La cámara de placas ya está abierta en otra ventana: se abre su página.');
-    abrir(`http://127.0.0.1:${PUERTO}`);
+    log('La cámara de placas ya está abierta en otra ventana' + (sinAbrir ? '.' : ': se abre su página.'));
+    if (!sinAbrir) abrir(`http://127.0.0.1:${PUERTO}`);
     process.exit(0);
   }
   const iCaja = args.indexOf('--caja');
@@ -117,7 +119,7 @@ const escucha = (puerto) =>
     });
     s.on('error', () => ok(false));
   });
-if (!conImagen) {
+if (!conImagen && !sinAbrir) {
   (async () => {
     for (let i = 0; i < 120; i++) {
       if (celular ? await escucha(PUERTO) : await responde(`http://127.0.0.1:${PUERTO}/lecturas`)) return celular ? undefined : abrir(`http://127.0.0.1:${PUERTO}`);

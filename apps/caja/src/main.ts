@@ -1,3 +1,4 @@
+import { Lector } from './lector';
 import { HORARIO_CRUZ_ROJA, HORARIO_LA_OCTAVA } from '@rps/tarifas';
 import { Caja, type ParqueoLocal } from './caja';
 import { CentralSimulable, ClienteCentralHttp, type ClienteCentral } from './central';
@@ -72,9 +73,22 @@ async function iniciar() {
   if (!usuarios().length) throw new Error('Sin usuarios: conecte la caja a la central o defina CAJA_USUARIOS.');
   const carpetaRespaldos = process.env.RESPALDOS_DIR ?? './respaldos';
 
+  const puerto = Number(process.env.PUERTO ?? 8080);
+  // Lector de placas de esta caja: entrada en LPR_PUERTO y salida en el siguiente; LPR_LANZADOR permite iniciarlo desde la caja.
+  const puertoLector = Number(process.env.LPR_PUERTO ?? 8090);
+  const tokenCamara = requerida('TOKEN_CAMARA');
+  const lector = new Lector({
+    script: process.env.LPR_LANZADOR,
+    puertoBase: puertoLector,
+    urlCaja: `http://127.0.0.1:${puerto}`,
+    tokenCamara,
+    claveCamara: process.env.CAMARA_CLAVE,
+    log: process.env.LPR_LOG,
+  });
   const app = crearServidor(caja, crearImpresora(process.env.IMPRESORA ?? 'archivo:./impresiones.txt'), {
-    tokenCamara: requerida('TOKEN_CAMARA'),
-    lprUrl: process.env.LPR_URL ?? 'http://127.0.0.1:8090',
+    tokenCamara,
+    lprUrl: process.env.LPR_URL ?? `http://127.0.0.1:${puertoLector}`,
+    lector,
     usuarios,
     secretoSesion: requerida('SECRETO_QR'),
     central,
@@ -82,7 +96,6 @@ async function iniciar() {
     demo: demo ? { central: demo, claveUsuarios: process.env.CLAVE_DEMO ?? '' } : undefined,
   });
 
-  const puerto = Number(process.env.PUERTO ?? 8080);
   const host = process.env.HOST ?? '127.0.0.1';
   app.listen(puerto, host, () => console.log(`Caja ${caja.parqueo.nombre} en http://${host}:${puerto}`));
 

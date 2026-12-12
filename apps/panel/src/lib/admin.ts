@@ -120,6 +120,9 @@ export const admin = {
   guardarTarifas: (d: { porTipo: TablaTarifas['porTipo']; boletoPerdido: number; nocturnidad: number; minutosGracia: number; desde?: string; parqueoId: string | null }) =>
     llamar<VersionTarifa>('/admin/tarifas', { metodo: 'POST', cuerpo: d }),
   parqueos: () => llamar<{ parqueos: ParqueoAdmin[] }>('/admin/parqueos'),
+  camaras: () => llamar<{ camaras: Camara[]; cajas: { id: string; parqueoId: string }[] }>('/admin/camaras'),
+  crearCamara: (d: CamaraDatos) => llamar<Camara>('/admin/camaras', { metodo: 'POST', cuerpo: d }),
+  cambiarCamara: (id: string, d: Partial<CamaraDatos>) => llamar<Camara>(`/admin/camaras/${encodeURIComponent(id)}`, { metodo: 'PATCH', cuerpo: d }),
   crearParqueo: (d: Omit<ParqueoAdmin, 'vehiculosDentro' | 'cajas' | 'id'> & { id?: string }) => llamar<ParqueoAdmin>('/admin/parqueos', { metodo: 'POST', cuerpo: d }),
   cambiarParqueo: (id: string, d: Partial<Omit<ParqueoAdmin, 'vehiculosDentro' | 'cajas' | 'id'>>) => llamar<ParqueoAdmin>(`/admin/parqueos/${encodeURIComponent(id)}`, { metodo: 'PATCH', cuerpo: d }),
   crearCaja: (parqueoId: string) => llamar<{ id: string; clave: string }>(`/admin/parqueos/${encodeURIComponent(parqueoId)}/cajas`, { metodo: 'POST' }),
@@ -137,3 +140,23 @@ export const oficina = {
     llamar<Documento>('/oficina/documentos', { metodo: 'POST', cuerpo: d }),
   transmitir: () => llamar<{ transmitidos: number }>('/oficina/documentos/transmitir', { metodo: 'POST' }),
 };
+
+/** Cámara de lectura de placas de una caja (Administración › Cámaras). */
+export interface CamaraDatos {
+  parqueoId: string;
+  cajaId: string;
+  carril: 'entrada' | 'salida';
+  nombre: string;
+  fuente: 'navegador' | 'usb' | 'ip';
+  dispositivo: number | null;
+  url: string | null;
+  usuario: string | null;
+  votos: number;
+  confianza: number;
+  activa: boolean;
+}
+export interface Camara extends CamaraDatos {
+  id: string;
+  actualizadaEn: string;
+  actualizadaPor: string | null;
+}

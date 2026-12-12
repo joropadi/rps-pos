@@ -1,3 +1,4 @@
+import { CamaraSchema, CamarasConfigRepository, ErrorCamara, type CamaraDatos } from './camaras';
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { calcularCobro, tarifaVigente, type TablaTarifas } from '@rps/tarifas';
@@ -77,6 +78,7 @@ const BitacoraFiltro = z.object({
 @UseGuards(AdminGuard)
 export class AdminController {
   constructor(
+    private readonly camaras: CamarasConfigRepository,
     private readonly usuarios: UsuariosRepository,
     private readonly tarifas: TarifasRepository,
     private readonly bitacora: BitacoraRepository,
@@ -288,5 +290,46 @@ export class AdminController {
     if (!(await this.parqueos.activarCaja(id, b.activa))) throw new NotFoundException({ mensaje: 'Caja no encontrada o definida en la configuración del servidor' });
     await this.log(quien, `${b.activa ? 'Reactivación' : 'Baja'} de caja ${id}`);
     return { ok: true };
+  }
+
+  // ---------- cámaras de placas ----------
+
+  private async cajasDe(parqueoId: string) {
+    return (await this.parqueos.cajas()).filter((c) => c.parqueoId === parqueoId && c.activa).map((c) => c.id);
+  }
+
+  private describir(c: CamaraDatos) {
+    const fuente = c.fuente === 'navegador' ? 'cámara de la computadora' : c.fuente === 'usb' ? `USB ${c.dispositivo}` : `IP ${c.url}`;
+    return `${c.nombre} (${c.cajaId}, ${c.carril}, ${fuente}, ${c.votos} lecturas, confianza ${Math.round(c.confianza * 100)} %)`;
+  }
+
+  @Get('admin/camaras')
+  async listarCamaras() {
+    const cajas = await this.parqueos.cajas();
+    return { camaras: await this.camaras.listar(), cajas: cajas.filter((c) => c.activa).map((c) => ({ id: c.id, parqueoId: c.parqueoId })) };
+  }
+
+  @Post('admin/camaras')
+  async crearCamara(@UsuarioPanel() quien: string, @Body(new ZodPipe(CamaraSchema)) b: CamaraDatos) {
+    try {
+      const c = await this.camaras.crear(b, await this.cajasDe(b.parqueoId), quien);
+      await this.log(quien, `Alta de cámara ${this.describir(c)}`, c.parqueoId);
+      return c;
+    } catch (e) {
+      if (e instanceof ErrorCamara) throw new BadRequestException({ mensaje: e.message });
+      throw e;
+    }
+  }
+
+  @Patch('admin/camaras/:id')
+  async cambiarCamara(@UsuarioPanel() quien: string, @Param('id') id: string, @Body() b: Partial<CamaraDatos>) {
+    try {
+      const c = await this.camaras.actualizar(id, b ?? {}, (p) => this.cajasDe(p), quien);
+      await this.log(quien, `${b.activa === false ? 'Baja' : 'Cambio'} de cámara ${this.describir(c)}`, c.parqueoId);
+      return c;
+    } catch (e) {
+      if (e instanceof ErrorCamara) throw new BadRequestException({ mensaje: e.message });
+      throw e;
+    }
   }
 }

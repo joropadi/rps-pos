@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { calcularCobro, type HorarioParqueo, type ResultadoCobro, type TablaTarifas, type TipoVehiculo } from '@rps/tarifas';
 import { obtenerSesion, puedeVer, type Seccion } from '@/lib/acceso';
-import { admin, oficina, type Cliente, type Documento, type Rol, type TipoDocumento } from '@/lib/admin';
+import { admin, oficina, type CamaraDatos, type Cliente, type Documento, type Rol, type TipoDocumento } from '@/lib/admin';
 import { ErrorCentral } from '@/lib/central';
 import { operacion, type Abono, type Anexo, type Convenio, type EventoTarifa } from '@/lib/operacion';
 
@@ -53,6 +53,16 @@ export async function probarTarifa(d: { tabla: TablaTarifas; horario: HorarioPar
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'No se pudo calcular.' };
   }
+}
+
+// ---------- cámaras de placas ----------
+
+export async function guardarCamara(d: CamaraDatos, id?: string) {
+  return con('camaras', () => (id ? admin.cambiarCamara(id, d) : admin.crearCamara(d)), '/camaras', (c) => `Cámara «${c.nombre}» ${id ? 'actualizada' : 'creada'}. La caja ${c.cajaId} la recibe en unos dos minutos; si el lector ya estaba encendido, reinícielo desde la caja.`);
+}
+
+export async function activarCamara(id: string, activa: boolean) {
+  return con('camaras', () => admin.cambiarCamara(id, { activa }), '/camaras', (c) => `Cámara «${c.nombre}» ${activa ? 'activada' : 'desactivada'}.`);
 }
 
 // ---------- parqueos y cajas ----------

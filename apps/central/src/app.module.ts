@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { AdminController } from './admin/admin.controller';
 import { BitacoraRepository, TarifasRepository, UsuariosRepository } from './admin/administracion';
+import { CamarasConfigRepository } from './admin/camaras';
 import { ParqueosRepository } from './admin/parqueos';
 import { CatalogosController } from './catalogos/catalogos.controller';
 import { AlertasController, AlertasService, CasosFugaRepository, FugasController } from './alertas/alertas';
@@ -49,6 +50,7 @@ export class AppModule {
         OficinaRepository,
         EstadoCajasRepository,
         CamarasRepository,
+        CamarasConfigRepository,
         ReglasRepository,
         CierresRepository,
         PeriodosRepository,
