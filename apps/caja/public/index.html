@@ -35,7 +35,9 @@ dialog.md .fld{display:flex;flex-direction:column;margin-bottom:10px}dialog.md .
 /* Visor de cámara de placas */
 .pv{display:flex;flex-wrap:wrap;gap:16px 20px;align-items:flex-start}.pvl{display:flex;flex-direction:column;align-items:flex-start}.pvl #cam{margin-top:12px}.visor{flex:1 1 220px;max-width:420px}
 /* Boleto de entrada en una sola pantalla: todo compacto y el boleto impreso completo a la derecha. */
-#main[data-pg=entrada] .pvl{flex:0 0 auto}
+#main[data-pg=entrada] .pvl{flex:0 0 auto}#main[data-pg=entrada] .grid2>.card{container-type:inline-size}
+@container (max-width:760px){.vt svg{display:none}.vt button{padding:8px 10px!important}}
+@container (max-width:620px){.vt b{font-size:12.5px}.vt small{font-size:11px}}
 #main[data-pg=entrada] .ult .lbl{margin:12px 0 6px;font-size:12px}
 #main[data-pg=entrada] .ult .inside{max-width:330px}#main[data-pg=entrada] .ult .inside span{font-size:12px;padding:2px 8px}
 #main[data-pg=entrada] #msg .alert{margin:12px 0 0;padding:8px 12px}
@@ -59,10 +61,10 @@ dialog.md .fld{display:flex;flex-direction:column;margin-bottom:10px}dialog.md .
  #main[data-pg=entrada] h1{font-size:22px}#main[data-pg=entrada]>.sub{margin:0 0 10px}
  #main[data-pg=entrada] #tk{position:sticky;top:8px}
 }
-@media (min-width:981px) and (max-height:860px){#main[data-pg=entrada] #tk .ticket{zoom:.82}#main[data-pg=entrada] .visor{max-width:310px}#main[data-pg=entrada] h1,#main[data-pg=entrada]>.sub{display:none}}
+@media (min-width:981px) and (max-height:860px){#main[data-pg=entrada] .visor{max-width:310px}#main[data-pg=entrada] h1,#main[data-pg=entrada]>.sub{display:none}}
 @media (min-width:981px) and (max-height:720px){
  #main[data-pg=entrada] h1,#main[data-pg=entrada]>.sub{display:none}
- #main[data-pg=entrada] #tk .ticket{zoom:.7}#main[data-pg=entrada] .visor{max-width:250px}#main[data-pg=entrada] .ult .inside span:nth-child(n+3){display:none}
+ #main[data-pg=entrada] .visor{max-width:250px}#main[data-pg=entrada] .ult .inside span:nth-child(n+3){display:none}
  #main[data-pg=entrada] .plate input{font-size:34px}
  #main[data-pg=entrada] .pvl>.lbl{display:none}#main[data-pg=entrada] .lbl{margin:10px 0 4px}
  #main[data-pg=entrada] #msg .alert{margin-top:8px;padding:6px 10px;font-size:13px}
@@ -189,8 +191,33 @@ function dialogo({titulo,sub='',motivo=null,autorizar=false,extra='',boton='Conf
    cerrar(r)};
   d.showModal();setTimeout(()=>(f.querySelector('textarea,input:not([type=checkbox])')||$('#mdOk')).focus())})}
 
+
+/* ---------- Boleto de entrada a pantalla completa ----------
+   En computadoras (ancho mayor a 980 px) la pantalla se escala para ocupar todo el alto disponible sin scroll:
+   crece en monitores grandes y se reduce un poco en laptops bajas. En tablet y teléfono queda al 100 %. */
+const AJ={obs:null,t:0,z:1};
+function ajustarEntrada(){
+ const m=$('#main');if(!m)return;
+ const ajTk=()=>{const t=m.querySelector('#tk .ticket');if(!t)return;t.style.zoom='';const tk=$('#tk');const over=tk.getBoundingClientRect().bottom+scrollY-innerHeight+6;
+  if(over>0){const h=t.getBoundingClientRect().height;t.style.zoom=Math.max(.6,(h-over)/h).toFixed(3)}};
+ const medir=z=>{m.style.zoom=z;ajTk();const d=document.documentElement;return d.scrollHeight<=innerHeight+1&&d.scrollWidth<=innerWidth+1};
+ if(m.dataset.pg!=='entrada'||innerWidth<=980){if(m.style.zoom){m.style.zoom='';AJ.z=1}const t=m.querySelector('#tk .ticket');if(t)t.style.zoom='';return}
+ const y=scrollY;let lo=.8,hi=1.45;
+ if(medir(hi)){AJ.z=hi;return}
+ if(!medir(lo)){AJ.z=lo;return}
+ for(let i=0;i<8;i++){const mid=(lo+hi)/2;if(medir(mid))lo=mid;else hi=mid}
+ const z=Math.floor(lo*100)/100;
+ if(Math.abs(z-AJ.z)<.015&&medir(AJ.z)){m.style.zoom=AJ.z}else{AJ.z=z;m.style.zoom=z}
+ scrollTo(0,y)}
+function programarAjuste(){if(AJ.t)return;AJ.t=setTimeout(()=>{AJ.t=0;ajustarEntrada()},150)}
+addEventListener('resize',programarAjuste);
+(()=>{const m=document.getElementById('main');if(!m||!window.MutationObserver)return;
+ AJ.obs=new MutationObserver(ms=>{if(ms.some(x=>(x.target!==m||x.type==='childList')&&!(x.target.closest&&x.target.closest('.vf,.vh'))&&!(x.target.parentElement&&x.target.parentElement.closest('.vf,.vh'))))programarAjuste()});
+ AJ.obs.observe(m,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class','style']})})();
 /* ---------- sesión ---------- */
 async function iniciar(){
+ // Al abrir o recargar la caja siempre se pide usuario y contraseña: se cierra cualquier sesión anterior.
+ await fetch('/api/logout',{method:'POST'}).catch(()=>{});
  const s=await fetch('/api/sesion').then(r=>r.json());
  demo=s.demo;sesion=s.usuario;
  if(!sesion)return mostrarLogin();

@@ -1,7 +1,7 @@
 import type { Lector } from './lector';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { join } from 'node:path';
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import QRCode from 'qrcode';
 import type { TipoVehiculo } from '@rps/tarifas';
 import { Caja, ErrorCaja, type PedidoDescuento } from './caja';
@@ -127,8 +127,10 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
   };
 
   // ---------- sesión ----------
+  // Las sesiones valen solo mientras corre esta caja: al reiniciarla todos vuelven a iniciar sesión.
+  const secretoSesion = `${o.secretoSesion}:${randomBytes(16).toString('hex')}`;
   const sesionDe = (req: Request) => {
-    const s = leerSesion(leerCookie(req, COOKIE), o.secretoSesion);
+    const s = leerSesion(leerCookie(req, COOKIE), secretoSesion);
     return (s && usuarios().find((x) => x.usuario === s.usuario)) || null;
   };
 
@@ -143,7 +145,7 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
   r.post('/login', (req, res) => {
     const u = comprobar(String(req.body.usuario ?? ''), String(req.body.clave ?? ''));
     caja.bitacora(u.nombre, 'Inicio de sesión');
-    res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(crearSesion(u.usuario, o.secretoSesion))}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
+    res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(crearSesion(u.usuario, secretoSesion))}; HttpOnly; SameSite=Strict; Path=/`);
     res.json({ usuario: u.usuario, nombre: u.nombre, rol: u.rol, debeCambiar: Boolean(u.debeCambiar) });
   });
 

@@ -4,7 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { inicioDe, obtenerSesion } from '@/lib/acceso';
 import { ErrorCentral, llamar } from '@/lib/central';
-import { COOKIE_SESION, DURACION_SESION_S, ROLES_PANEL, crearToken, verificarCredenciales, type DatosSesion, type RolPanel } from '@/lib/sesion';
+import { COOKIE_SESION, ROLES_PANEL, crearToken, verificarCredenciales, type DatosSesion, type RolPanel } from '@/lib/sesion';
 
 /**
  * Valida usuario y contraseña contra la central (usuarios administrados en el panel).
@@ -38,7 +38,8 @@ async function guardarSesion(sesion: DatosSesion) {
     secure: (await headers()).get('x-forwarded-proto') === 'https' || process.env.COOKIE_SEGURA === 'true',
     sameSite: 'lax',
     path: '/',
-    maxAge: DURACION_SESION_S,
+    // Sin maxAge: la cookie se borra al cerrar el navegador y al abrir de nuevo se pide inicio de sesión.
+    // El token igual vence según DURACION_SESION_S (lib/sesion).
   });
 }
 

@@ -12,6 +12,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -168,7 +169,8 @@ caja('caja-cruzroja', 8081, {
 });
 iniciar('panel', [join(RAIZ, STANDALONE, 'server.js')], RAIZ, {
   PORT: '3001', HOSTNAME: '127.0.0.1', CENTRAL_URL: 'http://127.0.0.1:3000', CENTRAL_ADMIN_KEY: 'local-admin',
-  SESION_SECRETO: readFileSync(join(DEMO, 'secreto'), 'utf8').trim(), PANEL_USUARIOS: readFileSync(join(DEMO, 'usuarios'), 'utf8').trim(),
+  // Secreto nuevo en cada arranque: al reiniciar la demo el panel vuelve a pedir inicio de sesión.
+  SESION_SECRETO: randomBytes(32).toString('hex'), PANEL_USUARIOS: readFileSync(join(DEMO, 'usuarios'), 'utf8').trim(),
   MODO_DEMO: 'true', CLAVE_DEMO: '1234',
 });
 
