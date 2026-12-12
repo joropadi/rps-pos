@@ -45,7 +45,10 @@ OCR = os.environ.get("LPR_OCR", "cct-s-v2-global-model")
 def cargar_alpr():
     from fast_alpr import ALPR  # import diferido: la primera vez descarga los modelos (unos 10 MB)
 
-    return ALPR(detector_model=DETECTOR, ocr_model=OCR, detector_conf_thresh=0.35)
+    # Solo CPU: en Mac, ONNX Runtime elige CoreML y el detector falla en cada imagen sin placas
+    # (forma dinámica vacía no soportada), llenando el registro de errores. En CPU tarda ~150 ms por imagen.
+    cpu = ["CPUExecutionProvider"]
+    return ALPR(detector_model=DETECTOR, ocr_model=OCR, detector_conf_thresh=0.35, detector_providers=cpu, ocr_providers=cpu, ocr_device="cpu")
 
 
 def confianza(ocr) -> float:
