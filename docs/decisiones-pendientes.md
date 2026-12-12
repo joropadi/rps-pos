@@ -11,7 +11,7 @@ Estas definiciones cambian el cobro o el diseño. El código tiene un valor por 
 | IVA del recargo por boleto perdido | Gravado, igual que la tarifa | `desglosarIva` |
 | Tiempo de gracia | 0 minutos | Panel › Tarifas |
 | Tarifa de autobuses (AB) y microbuses (MB) | Sin tarifa: la caja pide definirla | `CLASES_PLACA` |
-| Placas de vendedor (V) | Asignación manual: moto o liviano | `CLASES_PLACA` |
+| Placas de vendedor (V) | **Confirmado por RPS:** son vehículos nuevos que luego llevarán placa P; el cajero selecciona el tipo de vehículo | `CLASES_PLACA` |
 | Abonados | Las placas del abono salen sin pagar con comprobante sin DTE; la mensualidad se factura en Panel › Abonados (un documento por abono y mes). Falta confirmar si el abonado debe tener tarjeta o sticker además de la placa | Panel › Abonados |
 | Convenios con comercios | Cuatro tipos: horas gratis, descuento fijo, porcentaje y tarifa plana; el cajero elige el convenio al ver el sello o validación. Falta la lista real de comercios y si se les factura el descuento | Panel › Convenios y eventos |
 | Cortesías | Con motivo y autorización de supervisor o administrador; si dejan el total en $0.00 no se emite DTE. Confirmar quiénes pueden autorizarlas | Caja |

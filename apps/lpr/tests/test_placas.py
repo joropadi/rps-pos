@@ -14,13 +14,16 @@ def test_formatos_validos():
     assert t("M 456-789") == "M456789"
     assert t("C12345") == "C12345"
     assert t("N1234") == "N1234"
-    assert t("PNC 1234") == "PNC1234"
+    assert t("V 123-456") == "V123456"
+    assert t("P 1A2-B3F") == "P1A2B3F"   # serie hexadecimal
+    assert t("CD 1234") == "CD1234"
     assert t("AB 12-345") == "AB12345"
 
 
 def test_confusiones_del_ocr():
     assert t("PI23O56") == "P123056"   # I->1, O->0 en la parte numérica
-    assert t("8123456") is None        # sin prefijo de letra no es salvadoreña... salvo B->? no existe
+    assert t("PS12B3C") == "P512B3C"   # S->5; B y C se conservan (serie hexadecimal)
+    assert t("8123456") is None        # B no es una clase de placa
     assert t("5123456") is None
     assert t("0123456") == "O123456"   # 0 al inicio se lee como prefijo O (oficial)
 
@@ -30,12 +33,14 @@ def test_texto_de_la_placa_y_basura():
     assert t("") is None
     assert t("XYZ") is None
     assert t("P12") is None
+    assert t("PABCDEF") is None         # la serie debe tener al menos un número
 
 
 def test_visible():
     assert normalizar("P123456").visible == "P 123-456"
     assert normalizar("N1234").visible == "N 1-234"
     assert normalizar("M123456").clase == "Motocicleta"
+    assert normalizar("V123456").clase.startswith("Vendedor")
 
 
 def test_votacion_confirma_y_no_repite():

@@ -244,7 +244,8 @@ V.entrada=async()=>{const tf=E.tarifas;
   if(r.accion==='ninguna'&&r.definicion?.tipoSugerido){setT(r.definicion.tipoSugerido);$('#msg').innerHTML=`<div class="alert ok">Placa ${esc(r.texto)}: ${esc(r.definicion.nombre)} · tipo asignado por prefijo (${TN[r.definicion.tipoSugerido]}).</div>`}
   else if(r.accion==='elegir_tamano_camion'){setT(null);$('#msg').innerHTML=`<div class="alert">Placa de carga (${esc(r.definicion.nombre)}): seleccione camión pequeño o grande.</div>`}
   else if(r.accion==='tarifa_por_definir'){setT(r.definicion?.tipoSugerido??null);$('#msg').innerHTML=`<div class="alert">Placa ${esc(r.definicion?.nombre||'')}: tarifa pendiente de definir por RPS. Confirme el tipo de vehículo.</div>`}
-  else{setT(null);$('#msg').innerHTML=`<div class="alert bad">Placa no identificada (diplomática, oficial o lectura dudosa). Asigne el tipo manualmente.</div>`}};
+  else if(r.definicion&&!r.ambigua){setT(null);$('#msg').innerHTML=`<div class="alert">Placa ${esc(r.texto)}: ${esc(r.definicion.nombre)}. Seleccione el tipo de vehículo.</div>`}
+  else{setT(null);$('#msg').innerHTML=`<div class="alert bad">Placa no identificada o lectura dudosa${r.ambigua&&r.alternativa?` (también puede ser ${esc(r.alternativa.clase)} ${esc(r.alternativa.numero)})`:''}. Revise la placa y asigne el tipo manualmente.</div>`}};
  $('#pl').addEventListener('input',read);
  $('#cam').addEventListener('click',async()=>{const e=await api('GET','/camara/entrada');let p=e?.placa;
   if(!p&&demo){const r=x=>Math.floor(Math.random()*x);const o=['P'+(100000+r(899999)),'M'+(100000+r(899999)),'C'+(10000+r(89999)),'N'+(1000+r(8999)),'P'+(100000+r(899999))];p=o[r(o.length)]}

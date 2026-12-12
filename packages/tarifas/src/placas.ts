@@ -44,7 +44,7 @@ export const CLASES_PLACA: Record<ClasePlaca, DefinicionClase> = {
   CC: { nombre: 'Cuerpo consular', tipoSugerido: null, accion: 'asignacion_manual' },
   MI: { nombre: 'Misión internacional', tipoSugerido: null, accion: 'asignacion_manual' },
   CR: { nombre: 'Cruz Roja Salvadoreña', tipoSugerido: null, accion: 'asignacion_manual' },
-  V: { nombre: 'Vendedor (concesionario)', tipoSugerido: null, accion: 'asignacion_manual' },
+  V: { nombre: 'Vendedor (vehículo nuevo que luego llevará placa P)', tipoSugerido: null, accion: 'asignacion_manual' },
   PR: { nombre: 'Provisional', tipoSugerido: null, accion: 'asignacion_manual' },
   R: { nombre: 'Reparador', tipoSugerido: null, accion: 'asignacion_manual' },
 };
