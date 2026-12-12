@@ -1,5 +1,5 @@
 import 'server-only';
-import { DOW, fecha, fechaHora } from './formato';
+import { DOW, ESTADOS_INDICADOR, fecha, fechaHora, valorIndicador } from './formato';
 import { reporte, type Parqueo } from './central';
 import { admin, oficina, TIPOS_DOCUMENTO, type TipoDocumento } from './admin';
 import type { Filtro } from './periodo';
@@ -47,6 +47,7 @@ export const REPORTES = {
   fugas: 'Control de fugas',
   documentos: 'Documentos emitidos',
   bitacora: 'Bitácora',
+  indicadores: 'Indicadores (KPIs y controles)',
 } as const;
 export type IdReporte = keyof typeof REPORTES;
 
@@ -75,7 +76,7 @@ export interface Extra {
 export async function armarDocumento(id: IdReporte, f: Filtro, ahora = new Date(), extra: Extra = {}): Promise<Documento> {
   PARQUEOS = (await reporte.parqueos()).parqueos.map((p) => ({ id: p.id, nombre: p.nombre }));
   let filtros = describirFiltro(f);
-  if (id === 'fugas' || id === 'documentos' || id === 'bitacora') filtros = filtros.replace(/ · (Todos los cajeros|Cajero: .*)$/, '');
+  if (id === 'fugas' || id === 'documentos' || id === 'bitacora' || id === 'indicadores') filtros = filtros.replace(/ · (Todos los cajeros|Cajero: .*)$/, '');
   if (extra.tipo && extra.tipo in TIPOS_DOCUMENTO) filtros += ` · ${TIPOS_DOCUMENTO[extra.tipo as TipoDocumento]}`;
   if (extra.usuario) filtros += ` · Usuario: ${extra.usuario}`;
   const base = { reporte: id, titulo: REPORTES[id], filtros, generado: fechaHora(ahora.toISOString()) };
@@ -84,6 +85,26 @@ export async function armarDocumento(id: IdReporte, f: Filtro, ahora = new Date(
 
 async function bloques(id: IdReporte, f: Filtro, extra: Extra): Promise<Bloque[]> {
   switch (id) {
+    case 'indicadores': {
+      const d = await reporte.indicadores(f);
+      return d.parqueos.map((p) => ({
+        parqueo: p.parqueo.nombre,
+        secciones: p.indicadores
+          ? Object.entries(d.procesos).map(([codigo, nombre]) => ({
+              titulo: nombre,
+              columnas: [
+                { titulo: 'KPI', tipo: 'texto', ancho: 0.8 },
+                { titulo: 'Indicador', tipo: 'texto', ancho: 2.6 },
+                { titulo: 'Valor', tipo: 'texto', ancho: 1 },
+                { titulo: 'Meta', tipo: 'texto', ancho: 2 },
+                { titulo: 'Estado', tipo: 'texto', ancho: 1.1 },
+                { titulo: 'Base del cálculo', tipo: 'texto', ancho: 2.8 },
+              ],
+              filas: p.indicadores!.filter((i) => i.proceso === codigo).map((i) => [i.id, i.nombre, valorIndicador(i.valor, i.unidad), i.meta, ESTADOS_INDICADOR[i.estado].texto, i.detalle]),
+            }))
+          : [{ titulo: 'Módulo no contratado', columnas: [{ titulo: 'Estado', tipo: 'texto' }], filas: [[p.vencida ? `Licencia vencida el ${fecha(p.vence!)}` : 'Módulo adicional no contratado para este parqueo']] }],
+      }));
+    }
     case 'fugas':
     case 'documentos':
     case 'bitacora':

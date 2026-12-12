@@ -52,3 +52,5 @@ Estas definiciones cambian el cobro o el diseño. El código tiene un valor por 
 - Subdominio del panel web.
 - Marca y modelo de las cámaras con IA para la lectura de placas.
 - UPS en cada parqueo.
+
+- Módulo Indicadores (adicional): precio por parqueo y vigencia de la licencia (`MODULO_INDICADORES`); horario de turnos de cada parqueo para medir APE-01; metas definitivas de los 35 KPIs (hoy son propuestas de TDW, tarea T04).

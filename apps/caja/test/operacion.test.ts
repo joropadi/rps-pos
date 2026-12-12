@@ -272,11 +272,12 @@ describe('servidor: seguridad de la caja', () => {
   let app: ReturnType<typeof crearServidor>;
   let usuarios: UsuarioCaja[];
   let reloj = 0;
+  let caja: Caja;
 
   beforeEach(async () => {
     central = new Central();
     reloj = Date.parse('2026-12-11T15:00:00Z');
-    const caja = new Caja(abrirDb(':memory:'), { cajaId: 'octava-1', parqueo: PARQUEO, secretoQr: 's', central });
+    caja = new Caja(abrirDb(':memory:'), { cajaId: 'octava-1', parqueo: PARQUEO, secretoQr: 's', central });
     await caja.actualizarCatalogos();
     const h = hashClave('1234', 'sal');
     usuarios = [
@@ -299,6 +300,8 @@ describe('servidor: seguridad de la caja', () => {
     for (let i = 0; i < 4; i++) await request(app).post('/api/login').send({ usuario: 'alopez', clave: 'x' }).expect(401);
     const r = await request(app).post('/api/login').send({ usuario: 'alopez', clave: 'x' }).expect(423);
     expect(r.body.mensaje).toMatch(/bloqueado/);
+    // El bloqueo se informa a la central (indicador APE-03).
+    expect(caja.eventosRecientes().filter((e) => e.tipo === 'usuario_bloqueado')).toHaveLength(1);
     await request(app).post('/api/login').send({ usuario: 'alopez', clave: '1234' }).expect(423);
     reloj += 16 * 60_000;
     await request(app).post('/api/login').send({ usuario: 'alopez', clave: '1234' }).expect(200);

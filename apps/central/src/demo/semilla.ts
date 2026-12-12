@@ -26,7 +26,7 @@ const OFFSET_MS = -6 * 3_600_000;
 const p2 = (n: number) => String(n).padStart(2, '0');
 const isoLocal = (ms: number) => {
   const d = new Date(ms + OFFSET_MS);
-  return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:00-06:00`;
+  return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}-06:00`;
 };
 /** Instante de una hora local de El Salvador en la fecha dada (AAAA-MM-DD). */
 const enLocal = (fecha: string, hora: number, minuto = 0) => Date.parse(`${fecha}T00:00:00-06:00`) + hora * 3_600_000 + minuto * 60_000;
@@ -260,11 +260,12 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
   const camaras: unknown[][] = [];
   const corte = fechas[Math.max(0, fechas.length - 14)]!;
   for (const v of ventas) {
-    if (v.fecha < corte) continue;
-    camaras.push([randomUUID(), v.parqueo, `${v.parqueo}-1`, 'entrada', R() < 0.004 ? v.placa.slice(0, -1) + ((Number(v.placa.at(-1)) + 3) % 10) : v.placa, v.entrada]);
-    camaras.push([randomUUID(), v.parqueo, `${v.parqueo}-1`, 'salida', v.placa, v.salida]);
+    if (v.fecha < corte || v.entrada.slice(0, 10) < corte) continue;
+    // La cámara lee la placa unos segundos antes del boleto; cerca de 6 de cada 100 entradas el cajero la digita (sin lectura).
+    if (R() > 0.06) camaras.push([randomUUID(), v.parqueo, `${v.parqueo}-1`, 'entrada', R() < 0.004 ? v.placa.slice(0, -1) + ((Number(v.placa.at(-1)) + 3) % 10) : v.placa, isoLocal(Date.parse(v.entrada) - (3 + R() * 9) * 1000)]);
+    camaras.push([randomUUID(), v.parqueo, `${v.parqueo}-1`, 'salida', v.placa, isoLocal(Date.parse(v.salida) - (18 + R() * 40) * 1000)]);
   }
-  for (const fecha of fechas) {
+  for (const fecha of fechas.filter((f) => f >= corte)) {
     for (const parqueoId of ['octava', 'cruzroja'] as const) {
       if (R() > (parqueoId === 'octava' ? 0.35 : 0.12)) continue;
       const ms = enLocal(fecha, 8 + Math.floor(R() * 10), Math.floor(R() * 60));
@@ -303,6 +304,7 @@ export async function sembrarDemo(pool: Pool, opciones: { dias?: number; hoy?: D
   // Eventos de control de las cajas: cortesías, retiros, depuraciones, reimpresiones y anulaciones.
   const tiposEv: [string, number, number | null, boolean][] = [
     ['cortesia', 0.25, 2, true], ['retiro', 0.6, 40, true], ['boleto_depurado', 0.08, null, true], ['reimpresion_factura', 0.3, 2, false], ['boleto_anulado', 0.1, null, true], ['convenio', 0.5, 1, false],
+    ['boleto_corregido', 0.9, null, false], ['fondo_diferente', 0.05, 5, false], ['sobrecupo', 0.04, null, true], ['usuario_bloqueado', 0.03, null, false], ['anulacion', 0.2, 3, true],
   ];
   const evs: unknown[][] = [];
   for (const fecha of fechas) {

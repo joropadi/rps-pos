@@ -222,6 +222,7 @@ const ICONOS: Record<string, string> = {
   abonos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   cobros: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
   mensual: '<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11M14 13h3M14 16h3"/>',
+  indicadores: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   control: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   reglas: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M14 10l-4 4"/>',
 };
@@ -229,7 +230,7 @@ const ICONOS: Record<string, string> = {
 const MENU = [
   ['Operación diaria', [['cierre-diario', 'Cierre diario'], ['cierres', 'Cierres de caja'], ['alertas', 'Alertas']]],
   ['Oficina', [['factura', 'Facturación detallada'], ['documentos', 'Documentos emitidos'], ['clientes', 'Clientes'], ['abonos', 'Abonados'], ['cobros', 'Cuentas por cobrar']]],
-  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas']]],
+  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas'], ['indicadores', 'Indicadores (KPIs)']]],
   ['Mensual', [['mensual', 'Cierre mensual e IVA'], ['control', 'Control de operación']]],
   ['Administración', [['tarifas', 'Tarifas'], ['reglas', 'Convenios y eventos'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
 ] as const;

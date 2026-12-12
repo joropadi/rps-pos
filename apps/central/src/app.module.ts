@@ -17,6 +17,7 @@ import { CONFIG, type Config } from './config';
 import { POOL } from './db/db';
 import { DteController } from './dte/dte.controller';
 import { MotorDte, MotorDteHttp, MotorDteSimulado } from './dte/motor-dte';
+import { IndicadoresController } from './reportes/indicadores.controller';
 import { ReportesController } from './reportes/reportes.controller';
 import { SaludController } from './salud/salud.controller';
 import { SyncController } from './ventas/sync.controller';
@@ -34,7 +35,7 @@ export class AppModule {
   static con(config: Config, pool: Pool, motor: MotorDte = crearMotorDte(config)): DynamicModule {
     return {
       module: AppModule,
-      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, AdminController, OficinaController, OperacionController, SyncOperacionController, CierreDiarioController, MensualController, AlertasController, FugasController],
+      controllers: [SaludController, SyncController, SyncTurnosController, SyncCajaController, DteController, CatalogosController, ReportesController, IndicadoresController, AdminController, OficinaController, OperacionController, SyncOperacionController, CierreDiarioController, MensualController, AlertasController, FugasController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: POOL, useValue: pool },

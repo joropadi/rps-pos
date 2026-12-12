@@ -80,7 +80,11 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     if (!u) {
       intentos.fallo(clave2);
       const b = intentos.bloqueadoHasta(clave2);
-      if (b) throw new ErrorCaja('BLOQUEADO', `Demasiados intentos fallidos: usuario bloqueado hasta las ${hora(b)}.`);
+      if (b) {
+        // Se informa a la central para el indicador de bloqueos (APE-03).
+        caja.evento('usuario_bloqueado', usuario.trim().toLowerCase(), null, null, { hasta: new Date(b).toISOString(), en: prefijo ? 'autorizacion' : 'inicio_sesion' });
+        throw new ErrorCaja('BLOQUEADO', `Demasiados intentos fallidos: usuario bloqueado hasta las ${hora(b)}.`);
+      }
       throw new ErrorCaja('CREDENCIALES', 'Usuario o contraseña incorrectos.');
     }
     intentos.exito(clave2);

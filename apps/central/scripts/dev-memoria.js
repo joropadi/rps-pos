@@ -16,6 +16,8 @@ const { MotorDteSimulado } = require('../dist/dte/motor-dte');
     ADMIN_API_KEY: 'local-admin',
     ALERTAS_INTERVALO_SEG: '60',
     CAJAS: 'octava-1:octava:local-octava;cruzroja-1:cruzroja:local-cruz',
+    // Demo: el módulo adicional Indicadores con licencia en los dos parqueos.
+    MODULO_INDICADORES: 'octava;cruzroja',
     ...process.env,
   };
   const { Pool } = newDb().adapters.createPg();

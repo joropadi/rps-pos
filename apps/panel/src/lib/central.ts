@@ -149,6 +149,33 @@ export interface ParqueoFiltro {
   activo: boolean;
 }
 
+export type EstadoIndicador = 'cumple' | 'atencion' | 'fuera' | 'referencia' | 'sin_dato';
+export interface Indicador {
+  id: string;
+  nombre: string;
+  proceso: string;
+  tier: 'P' | 'R';
+  unidad: '%' | 's' | 'min' | 'h' | 'USD' | 'n' | 'días';
+  meta: string;
+  formula: string;
+  valor: number | null;
+  estado: EstadoIndicador;
+  detalle: string;
+  desglose?: { etiqueta: string; valor: number }[];
+}
+export interface LicenciaParqueo {
+  parqueo: Parqueo;
+  activa: boolean;
+  vence: string | null;
+  vencida: boolean;
+}
+export interface Indicadores {
+  desde: string;
+  hasta: string;
+  procesos: Record<string, string>;
+  parqueos: (LicenciaParqueo & { indicadores: Indicador[] | null; resumen: Partial<Record<EstadoIndicador, number>> | null })[];
+}
+
 export const reporte = {
   parqueos: () => llamar<{ parqueos: ParqueoFiltro[] }>('/reportes/parqueos'),
   fugas: (f: Filtro) => llamar<Fugas>(`/reportes/fugas?${consulta(f)}`),
@@ -158,6 +185,9 @@ export const reporte = {
   cierres: (f: Filtro) => llamar<Cierres>(`/reportes/cierres?${consulta(f)}`),
   contingencia: (f: Filtro) => llamar<Contingencia>(`/reportes/contingencia?${consulta(f)}`),
   libro: (f: Filtro) => llamar<Libro>(`/reportes/libro-ventas?${consulta(f)}`),
+  /** Módulo adicional Indicadores (solo parqueos con licencia). */
+  indicadores: (f: Filtro) => llamar<Indicadores>(`/reportes/indicadores?${consulta({ ...f, cajero: '' })}`),
+  licenciaIndicadores: () => llamar<{ modulo: string; nombre: string; parqueos: LicenciaParqueo[] }>('/reportes/indicadores/licencia'),
 };
 
 /** Ejecuta una consulta y devuelve el error como texto para mostrarlo en la página. */

@@ -20,6 +20,8 @@ export const SECCIONES = {
   libro: ['Administrador', 'Consulta', 'Facturación oficina'],
   mensual: ['Administrador', 'Facturación oficina'],
   control: ['Administrador', 'Supervisor', 'Consulta'],
+  /** Módulo adicional (de pago): los parqueos sin licencia se muestran bloqueados. */
+  indicadores: ['Administrador', 'Supervisor', 'Consulta'],
   tarifas: ['Administrador'],
   reglas: ['Administrador'],
   usuarios: ['Administrador'],

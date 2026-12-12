@@ -1,3 +1,4 @@
+import { leerLicencias, type LicenciaModulo } from './comun/licencias';
 import { HORARIO_CRUZ_ROJA, HORARIO_LA_OCTAVA, type HorarioParqueo } from '@rps/tarifas';
 
 export interface Parqueo {
@@ -62,6 +63,8 @@ export interface Config {
   cajas: Caja[];
   claveAdmin: string;
   dte: { modo: 'simulado' | 'http'; url?: string; token?: string; timeoutMs: number };
+  /** Módulos adicionales (de pago) con licencia por parqueo. */
+  modulos: { indicadores: LicenciaModulo[] };
   /** Alertas: cada cuánto se evalúan (0 = solo al consultarlas) y a quién se envían por correo. */
   alertas?: {
     intervaloSeg: number;
@@ -97,6 +100,7 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cajas: leerCajas(env.CAJAS),
     claveAdmin: env.ADMIN_API_KEY,
     dte: { modo, url: env.DTE_URL, token: env.DTE_TOKEN, timeoutMs: Number(env.DTE_TIMEOUT_MS ?? 8000) },
+    modulos: { indicadores: leerLicencias(env.MODULO_INDICADORES) },
     alertas: {
       intervaloSeg: Number(env.ALERTAS_INTERVALO_SEG ?? 0),
       correos: (env.ALERTAS_CORREOS ?? '').split(/[;,]/).map((c) => c.trim()).filter(Boolean),

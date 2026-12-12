@@ -17,5 +17,6 @@ services:
       ADMIN_API_KEY: local-admin
       CAJAS: octava-1:octava:local-octava;cruzroja-1:cruzroja:local-cruz
       DTE_MODO: simulado
+      MODULO_INDICADORES: octava;cruzroja
     ports: ["3000:3000"]
     depends_on: [db]

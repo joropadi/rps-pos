@@ -200,10 +200,23 @@ function tablaPdf(pdf: PDFKit.PDFDocument, s: Seccion, W: number, limite: () => 
     return false;
   };
 
-  const fila = (valores: Celda[], estilo: 'cab' | 'normal' | 'zebra' | 'total') => {
+  /** Alto de una fila: las celdas de texto largo pasan a varias líneas en lugar de encimarse. */
+  const altoDe = (valores: Celda[], estilo: 'cab' | 'normal' | 'zebra' | 'total') => {
+    if (estilo === 'cab') return ALTO + 2;
+    let alto = ALTO;
+    s.columnas.forEach((c, i) => {
+      const texto = textoCelda(valores[i] ?? null, c.tipo);
+      if (!texto) return;
+      const h = pdf.font(estilo === 'total' ? 'Helvetica-Bold' : 'Helvetica').fontSize(fs).heightOfString(texto, { width: anchos[i]! - PAD * 2 });
+      alto = Math.max(alto, Math.ceil(h) + 6);
+    });
+    return alto;
+  };
+
+  const fila = (valores: Celda[], estilo: 'cab' | 'normal' | 'zebra' | 'total', alto = altoDe(valores, estilo)) => {
     const y = pdf.y;
     if (estilo === 'cab') pdf.rect(MARGEN, y, W, ALTO + 2).fill(`#${AZUL}`);
-    if (estilo === 'zebra') pdf.rect(MARGEN, y, W, ALTO).fill(`#${ZEBRA}`);
+    if (estilo === 'zebra') pdf.rect(MARGEN, y, W, alto).fill(`#${ZEBRA}`);
     let x = MARGEN;
     s.columnas.forEach((c, i) => {
       const v = valores[i] ?? null;
@@ -213,10 +226,9 @@ function tablaPdf(pdf: PDFKit.PDFDocument, s: Seccion, W: number, limite: () => 
         .font(estilo === 'cab' || estilo === 'total' ? 'Helvetica-Bold' : 'Helvetica')
         .fontSize(fs)
         .fillColor(estilo === 'cab' ? '#FFFFFF' : `#${TINTA}`)
-        .text(texto, x + PAD, y + 4, { width: anchos[i]! - PAD * 2, align: derecha ? 'right' : 'left', lineBreak: false, ellipsis: true });
+        .text(texto, x + PAD, y + 4, estilo === 'cab' ? { width: anchos[i]! - PAD * 2, align: derecha ? 'right' : 'left', lineBreak: false, ellipsis: true } : { width: anchos[i]! - PAD * 2, align: derecha ? 'right' : 'left', height: alto - 4 });
       x += anchos[i]!;
     });
-    const alto = estilo === 'cab' ? ALTO + 2 : ALTO;
     if (estilo === 'total') {
       pdf.moveTo(MARGEN, y).lineTo(MARGEN + W, y).lineWidth(0.8).strokeColor(`#${TINTA}`).stroke();
     } else if (estilo !== 'cab') {
@@ -234,8 +246,10 @@ function tablaPdf(pdf: PDFKit.PDFDocument, s: Seccion, W: number, limite: () => 
     pdf.y += 6;
   }
   s.filas.forEach((f, i) => {
-    if (salto(ALTO)) fila([], 'cab');
-    fila(f, i % 2 ? 'zebra' : 'normal');
+    const estilo = i % 2 ? 'zebra' : 'normal';
+    const alto = altoDe(f, estilo);
+    if (salto(alto)) fila([], 'cab');
+    fila(f, estilo, alto);
   });
   if (s.total && s.filas.length) {
     if (salto(ALTO)) fila([], 'cab');
