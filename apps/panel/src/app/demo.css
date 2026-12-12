@@ -223,7 +223,7 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--sea)}
 .pg{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px}
 
 /* Tablero de indicadores */
-.tb{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;margin-bottom:16px}
+.tb{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;margin-bottom:16px}
 .tb .card{margin:0}
 .tb h3{margin:0;font-size:14px}
 .tb .kv{display:flex;align-items:baseline;gap:8px;margin:4px 0 2px;flex-wrap:wrap}

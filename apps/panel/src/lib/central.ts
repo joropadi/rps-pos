@@ -198,7 +198,18 @@ export interface TendenciaIndicadores {
   periodosUsuario: { clave: string; desde: string; hasta: string; etiqueta: string }[];
   indicadoresParqueo: DefTendencia[];
   indicadoresUsuario: DefTendencia[];
-  parqueos: (LicenciaParqueo & { parqueoTendencia: SerieTendencia | null; usuarios: (SerieTendencia & { usuario: string; documentos: number })[] | null })[];
+  procesos: Record<string, string>;
+  parqueos: (LicenciaParqueo & {
+    parqueoTendencia: SerieTendencia | null;
+    capacidad: number | null;
+    ventas: VentasPeriodo | null;
+    porHora: { diasOperados: number; ventas: number[]; entradas: number[]; ocupacion: number[] } | null;
+    usuarios: (SerieTendencia & { usuario: string; documentos: number; ventas: VentasPeriodo })[] | null;
+  })[];
+}
+export interface VentasPeriodo {
+  series: { total: (number | null)[]; documentos: (number | null)[] };
+  actual: { total: number; documentos: number; diasOperados: number };
 }
 
 export const reporte = {

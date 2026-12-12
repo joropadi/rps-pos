@@ -383,9 +383,9 @@ export function calcularIndicadores(x: DatosIndicadores): Indicador[] {
 // ---------------- tendencia (tablero gráfico) ----------------
 
 /** Indicadores que tiene sentido seguir en el tiempo por parqueo. */
-export const TENDENCIA_PARQUEO = ['ENT-01', 'ENT-02', 'ENT-03', 'SAL-01', 'SAL-02', 'SAL-03', 'SAL-04', 'SAL-05', 'SAL-06', 'CON-01', 'CAJ-01', 'CAJ-03', 'CAJ-04', 'APE-02', 'DIA-01', 'MES-02'];
+export const TENDENCIA_PARQUEO = ['APE-02', 'ENT-01', 'ENT-02', 'ENT-03', 'SAL-01', 'SAL-02', 'SAL-03', 'SAL-04', 'SAL-05', 'SAL-06', 'CON-01', 'CAJ-01', 'CAJ-03', 'CAJ-04', 'DIA-01', 'MES-02'];
 /** Indicadores que dependen de lo que hace cada cajero. */
-export const TENDENCIA_USUARIO = ['SAL-01', 'SAL-02', 'SAL-03', 'SAL-04', 'SAL-05', 'CAJ-01', 'CAJ-02', 'CAJ-03', 'CAJ-04', 'APE-02'];
+export const TENDENCIA_USUARIO = ['APE-02', 'SAL-01', 'SAL-02', 'SAL-03', 'SAL-04', 'SAL-05', 'CAJ-01', 'CAJ-02', 'CAJ-03', 'CAJ-04'];
 
 export type Agrupacion = 'dia' | 'semana' | 'mes';
 export interface Periodo {
@@ -476,3 +476,39 @@ export function tendencia(x: DatosIndicadores, ps: Periodo[], ids: string[]): Te
 
 /** Meta numérica para dibujar la línea de referencia en el gráfico. */
 export const metaNumerica = (id: string): number | null => DEFINICIONES.find((d) => d.id === id)?.regla?.valor ?? null;
+
+/** Ventas (US$, IVA incluido) y cobros de cada periodo, sin anuladas. */
+export function ventasPorPeriodo(x: DatosIndicadores, ps: Periodo[]) {
+  const v = x.ventas.filter((f) => f.parqueoId === x.parqueoId && !f.anulada);
+  const total: (number | null)[] = [];
+  const documentos: (number | null)[] = [];
+  for (const p of ps) {
+    const del = v.filter((f) => enRango(f.fecha, p.desde, p.hasta));
+    total.push(del.length ? r2(del.reduce((a, f) => a + f.total, 0)) : null);
+    documentos.push(del.length ? del.length : null);
+  }
+  return {
+    series: { total, documentos },
+    actual: { total: r2(v.reduce((a, f) => a + f.total, 0)), documentos: v.length, diasOperados: new Set(v.map((f) => f.fecha)).size },
+  };
+}
+
+/**
+ * Promedio por hora del día (0–23) de cada día operado: ventas por la hora del cobro,
+ * entradas por la hora de entrada y vehículos dentro en cada hora.
+ */
+export function porHora(x: DatosIndicadores) {
+  const v = x.ventas.filter((f) => f.parqueoId === x.parqueoId && !f.anulada);
+  const dias = new Set(v.map((f) => f.fecha)).size;
+  const ventas = Array(24).fill(0) as number[];
+  const entradas = Array(24).fill(0) as number[];
+  const dentro = Array(24).fill(0) as number[];
+  const hora = (ms: number) => new Date(ms + OFFSET_MS).getUTCHours();
+  for (const f of v) {
+    ventas[hora(f.salida)]! += f.total;
+    entradas[hora(f.entrada)]!++;
+    for (let t = f.entrada - (f.entrada % 3_600_000); t < f.salida && t - f.entrada < 72 * 3_600_000; t += 3_600_000) dentro[hora(t)]!++;
+  }
+  const prom = (a: number[], d: number) => a.map((n) => (dias ? Math.round((n / dias) * 10 ** d) / 10 ** d : 0));
+  return { diasOperados: dias, ventas: prom(ventas, 2), entradas: prom(entradas, 1), ocupacion: prom(dentro, 1) };
+}

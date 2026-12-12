@@ -40,7 +40,7 @@ export interface Serie {
 const conUnidad = (v: number, unidad: string) =>
   unidad === 'USD' ? `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}` : `${Math.round(v * 10) / 10}${unidad === 'n' ? '' : unidad === '%' ? ' %' : ` ${unidad}`}`;
 
-export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, alto }: {
+export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, etiquetaMeta = 'Meta', alto }: {
   tipo: 'line' | 'bar';
   etiquetas: string[];
   series: Serie[];
@@ -49,6 +49,8 @@ export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, alto }
   unidad?: string;
   /** Meta: se dibuja como línea punteada. */
   meta?: number | null;
+  /** Nombre de la línea de referencia (por omisión, Meta). */
+  etiquetaMeta?: string;
   alto?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -58,7 +60,7 @@ export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, alto }
     const linea = colorCss('line');
     const mut = colorCss('mut');
     const fmt = (v: number) => (unidad ? conUnidad(v, unidad) : formato === 'dinero' ? `$${Math.round(v).toLocaleString('en-US')}` : String(Math.round(v * 10) / 10));
-    const metaSet = meta === null || meta === undefined ? [] : [{ label: 'Meta', data: etiquetas.map(() => meta), borderColor: mut, backgroundColor: mut, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0 }];
+    const metaSet = meta === null || meta === undefined ? [] : [{ type: 'line' as const, label: etiquetaMeta, data: etiquetas.map(() => meta), borderColor: mut, backgroundColor: mut, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0 }];
     const g = new Chart(ref.current, {
       type: tipo,
       data: {
@@ -83,7 +85,7 @@ export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, alto }
       },
     });
     return () => g.destroy();
-  }, [tipo, etiquetas, series, formato, modo, unidad, meta]);
+  }, [tipo, etiquetas, series, formato, modo, unidad, meta, etiquetaMeta]);
   return (
     <>
       {series.length > 1 && (
@@ -97,7 +99,7 @@ export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, alto }
           {meta !== null && meta !== undefined && (
             <span>
               <i style={{ background: 'none', borderTop: '2px dashed var(--mut)', height: 0, alignSelf: 'center' }} />
-              Meta {conUnidad(meta, unidad ?? 'n')}
+              {etiquetaMeta} {conUnidad(meta, unidad ?? 'n')}
             </span>
           )}
         </div>

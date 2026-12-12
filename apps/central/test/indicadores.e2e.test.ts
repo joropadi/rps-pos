@@ -10,7 +10,7 @@ import { leerConfig } from '../src/config';
 import { migrar } from '../src/db/db';
 import { sembrarDemo } from '../src/demo/semilla';
 import { MotorDteSimulado } from '../src/dte/motor-dte';
-import { agrupacionPara, calcularIndicadores, DEFINICIONES, deUsuario, evaluar, periodos, tendencia, type DatosIndicadores } from '../src/reportes/indicadores';
+import { agrupacionPara, calcularIndicadores, DEFINICIONES, deUsuario, evaluar, periodos, porHora, tendencia, TENDENCIA_PARQUEO, ventasPorPeriodo, type DatosIndicadores } from '../src/reportes/indicadores';
 import type { FilaReporte } from '../src/ventas/ventas.repository';
 
 const ADMIN = { 'x-admin-key': 'clave-admin' };
@@ -143,6 +143,23 @@ describe('tendencia de indicadores', () => {
     expect(t.actual['SAL-02']).toEqual({ valor: 4, estado: 'referencia' });
   });
 
+  it('suma ventas por periodo y promedia por hora del día', () => {
+    const d = { ...calcularBase(), desde: '2026-12-09', hasta: '2026-12-10' };
+    const v = ventasPorPeriodo(d, periodos('2026-12-09', '2026-12-10', 'dia'));
+    expect(v.series).toEqual({ total: [null, 12], documentos: [null, 3] }); // la anulada no cuenta
+    expect(v.actual).toEqual({ total: 12, documentos: 3, diasOperados: 1 });
+    const h = porHora(d);
+    expect(h.entradas[8]).toBe(3);
+    expect(h.ventas[10]).toBe(12);
+    expect([h.ocupacion[7], h.ocupacion[8], h.ocupacion[9], h.ocupacion[10]]).toEqual([0, 3, 3, 0]);
+  });
+
+  it('ordena los indicadores del tablero por proceso', () => {
+    const orden = ['APE', 'ENT', 'SAL', 'CON', 'CAJ', 'DIA', 'OFI', 'MES'];
+    const pos = TENDENCIA_PARQUEO.map((id) => orden.indexOf(id.slice(0, 3)));
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+  });
+
   it('separa lo que hizo cada cajero', () => {
     const d = calcularBase();
     const ana = tendencia(deUsuario(d, 'Ana'), periodos('2026-12-10', '2026-12-10', 'dia'), ['CAJ-01', 'CAJ-02']);
@@ -204,6 +221,10 @@ describe('API del módulo Indicadores', () => {
     expect(to.parqueoTendencia.series['SAL-02'].filter((x: number | null) => x !== null).length).toBeGreaterThan(8);
     expect(to.usuarios.length).toBeGreaterThan(1);
     expect(t.body.agruparUsuario).toBe('semana');
+    expect(to.ventas.series.total).toHaveLength(11);
+    expect(to.porHora.ocupacion).toHaveLength(24);
+    expect(to.capacidad).toBe(150);
+    expect(to.usuarios[0].ventas.actual.total).toBeGreaterThan(0);
     expect(to.usuarios[0].series['CAJ-01']).toHaveLength(t.body.periodosUsuario.length);
     expect(tc).toMatchObject({ activa: false, parqueoTendencia: null, usuarios: null });
     await request(app.getHttpServer()).get('/api/v1/reportes/indicadores/tendencia?desde=2026-12-01&hasta=2026-12-11&agrupar=hora').set(ADMIN).expect(400);

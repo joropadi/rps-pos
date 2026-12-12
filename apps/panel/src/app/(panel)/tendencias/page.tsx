@@ -1,6 +1,6 @@
 import { exigir } from '@/lib/acceso';
 import { coloresParqueos, intentar, reporte, type DefTendencia, type SerieTendencia } from '@/lib/central';
-import { ESTADOS_INDICADOR, valorIndicador } from '@/lib/formato';
+import { dinero, entero, ESTADOS_INDICADOR, valorIndicador } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
 import { Grafico, SelectParametro, type Serie } from '../../componentes';
 import { Aviso, Encabezado } from '../encabezado';
@@ -12,6 +12,7 @@ const AGRUPAR = [
   { valor: 'semana', etiqueta: 'Por semana' },
   { valor: 'mes', etiqueta: 'Por mes' },
 ];
+const CADA = { dia: 'por día', semana: 'por semana', mes: 'por mes' } as const;
 
 /** Una tarjeta por indicador: valor del período, estado, meta y la tendencia. */
 function Tarjeta({ d, etiquetas, series, actual }: { d: DefTendencia; etiquetas: string[]; series: Serie[]; actual?: { valor: number | null; estado: keyof typeof ESTADOS_INDICADOR } }) {
@@ -32,6 +33,37 @@ function Tarjeta({ d, etiquetas, series, actual }: { d: DefTendencia; etiquetas:
   );
 }
 
+/** Tarjeta de ventas u ocupación: título, cifra principal, nota y gráfico. */
+function Cifra({ titulo, valor, nota, children }: { titulo: string; valor?: string; nota: string; children: React.ReactNode }) {
+  return (
+    <div className="card ch">
+      <h3>{titulo}</h3>
+      <div className="kv">
+        {valor && <b>{valor}</b>}
+        <small>{nota}</small>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Indicadores agrupados por proceso, en el orden del mapa de procesos. */
+function PorProceso({ procesos, defs, tarjeta }: { procesos: Record<string, string>; defs: DefTendencia[]; tarjeta: (d: DefTendencia) => React.ReactNode }) {
+  return (
+    <>
+      {Object.entries(procesos).map(([codigo, nombre]) => {
+        const ds = defs.filter((d) => d.proceso === codigo);
+        return ds.length ? (
+          <div key={codigo}>
+            <h3 style={{ margin: '14px 0 8px', fontSize: 15 }}>{nombre}</h3>
+            <div className="tb">{ds.map(tarjeta)}</div>
+          </div>
+        ) : null;
+      })}
+    </>
+  );
+}
+
 export default async function Tablero({ searchParams }: { searchParams: Promise<{ periodo?: string; parqueo?: string; agrupar?: string }> }) {
   await exigir('tendencias');
   const sp = await searchParams;
@@ -41,15 +73,14 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
   const { datos, error } = await intentar(() => reporte.tendenciaIndicadores(f, agrupar));
   const etiquetas = datos?.periodos.map((p) => p.etiqueta) ?? [];
   const etiquetasU = datos?.periodosUsuario.map((p) => p.etiqueta) ?? [];
-  const cadaPunto = datos ? { dia: 'por día', semana: 'por semana', mes: 'por mes' }[datos.agrupar] : '';
   return (
     <>
-      <Encabezado titulo="Tablero de indicadores" sub="Módulo adicional · tendencia de los KPIs por parqueo y por cajero, con su meta" filtro={f} sinCajero>
+      <Encabezado titulo="Tablero de indicadores" sub="Módulo adicional · ventas, ocupación por hora y la tendencia de los KPIs por proceso, por parqueo y por cajero" filtro={f} sinCajero>
         <SelectParametro nombre="agrupar" etiqueta="Agrupar" valor={agrupar ?? ''} opciones={AGRUPAR} todos="Automático" />
       </Encabezado>
       <Aviso error={error} />
       {datos?.parqueos.map((p) => {
-        if (!p.activa || !p.parqueoTendencia || !p.usuarios) {
+        if (!p.activa || !p.parqueoTendencia || !p.usuarios || !p.ventas || !p.porHora) {
           return (
             <section key={p.parqueo.id} className="card" style={{ marginBottom: 16 }}>
               <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>{p.parqueo.nombre}</h2>
@@ -59,20 +90,51 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
           );
         }
         const t: SerieTendencia = p.parqueoTendencia;
+        const c = color(p.parqueo.id);
         const usuarios = p.usuarios.slice(0, MAX_USUARIOS);
+        const h = p.porHora;
+        // Horas con operación: de la primera a la última con al menos medio vehículo dentro o media entrada por día.
+        const activas = h.ocupacion.map((v, i) => v >= 0.5 || h.entradas[i]! >= 0.5);
+        const ini = Math.max(0, activas.indexOf(true));
+        const fin = Math.max(ini, activas.lastIndexOf(true));
+        const horas = Array.from({ length: fin - ini + 1 }, (_, i) => ini + i);
+        const hl = horas.map((x) => `${x}:00`);
+        const pico = horas.reduce((a, x) => (h.ocupacion[x]! > h.ocupacion[a]! ? x : a), ini);
+        const picoVentas = horas.reduce((a, x) => (h.ventas[x]! > h.ventas[a]! ? x : a), ini);
+        const v = p.ventas;
         return (
           <section key={p.parqueo.id} style={{ marginBottom: 28 }}>
             <h2 style={{ margin: '8px 0 4px', fontSize: 20 }}>{p.parqueo.nombre}</h2>
-            <p className="sub" style={{ margin: '0 0 12px' }}>Un punto {cadaPunto}; los períodos sin operación quedan en blanco. La línea punteada es la meta propuesta.</p>
+            <p className="sub" style={{ margin: '0 0 4px' }}>Un punto {CADA[datos.agrupar]}; los períodos sin operación quedan en blanco. La línea punteada es la meta propuesta.</p>
+
+            <h3 style={{ margin: '14px 0 8px', fontSize: 15 }}>Ventas y ocupación</h3>
             <div className="tb">
-              {datos.indicadoresParqueo.map((d) => (
-                <Tarjeta key={d.id} d={d} etiquetas={etiquetas} actual={t.actual[d.id]} series={[{ nombre: p.parqueo.nombre, color: color(p.parqueo.id), valores: t.series[d.id] ?? [] }]} />
-              ))}
+              <Cifra titulo="Ventas (US$, IVA incluido)" valor={dinero(v.actual.total)} nota={`${dinero(v.actual.diasOperados ? v.actual.total / v.actual.diasOperados : 0)} por día operado`}>
+                <Grafico tipo="line" formato="dinero" unidad="USD" etiquetas={etiquetas} series={[{ nombre: 'Ventas', color: c, valores: v.series.total }]} alto={190} />
+              </Cifra>
+              <Cifra titulo="Cobros (tiquetes facturados)" valor={entero(v.actual.documentos)} nota={`${entero(v.actual.diasOperados ? Math.round(v.actual.documentos / v.actual.diasOperados) : 0)} por día operado`}>
+                <Grafico tipo="line" formato="numero" unidad="n" etiquetas={etiquetas} series={[{ nombre: 'Cobros', color: c, valores: v.series.documentos }]} alto={190} />
+              </Cifra>
+              <Cifra titulo="Ventas por hora del día" valor={`${picoVentas}:00`} nota={`hora de más venta; promedio por día operado (${h.diasOperados} días)`}>
+                <Grafico tipo="bar" formato="dinero" unidad="USD" etiquetas={hl} series={[{ nombre: 'Ventas', color: c, valores: horas.map((x) => h.ventas[x]!) }]} alto={190} />
+              </Cifra>
+              <Cifra titulo="Entradas por hora del día" valor={entero(Math.round(horas.reduce((a, x) => a + h.entradas[x]!, 0)))} nota="entradas por día operado, en promedio">
+                <Grafico tipo="bar" formato="numero" unidad="n" etiquetas={hl} series={[{ nombre: 'Entradas', color: c, valores: horas.map((x) => h.entradas[x]!) }]} alto={190} />
+              </Cifra>
+              <Cifra titulo="Ocupación promedio por hora" valor={`${h.ocupacion[pico]} a las ${pico}:00`} nota={`vehículos dentro en la hora pico; capacidad ${p.capacidad}`}>
+                <Grafico tipo="line" formato="numero" unidad="n" meta={p.capacidad} etiquetaMeta="Capacidad" etiquetas={hl} series={[{ nombre: 'Vehículos dentro', color: c, valores: horas.map((x) => h.ocupacion[x]!) }]} alto={190} />
+              </Cifra>
             </div>
 
-            <h2 style={{ margin: '18px 0 4px', fontSize: 18 }}>{p.parqueo.nombre} · por cajero</h2>
+            <PorProceso
+              procesos={datos.procesos}
+              defs={datos.indicadoresParqueo}
+              tarjeta={(d) => <Tarjeta key={d.id} d={d} etiquetas={etiquetas} actual={t.actual[d.id]} series={[{ nombre: p.parqueo.nombre, color: c, valores: t.series[d.id] ?? [] }]} />}
+            />
+
+            <h2 style={{ margin: '22px 0 4px', fontSize: 18 }}>{p.parqueo.nombre} · por cajero</h2>
             <p className="sub" style={{ margin: '0 0 12px' }}>
-              Cobros, caja y anulaciones de cada cajero en este parqueo, un punto {datos.agruparUsuario === 'semana' ? 'por semana' : 'por mes'} (un cajero hace pocos turnos por día). La tabla resume todo el período.
+              Un punto {CADA[datos.agruparUsuario]} (un cajero hace pocos turnos por día). La tabla resume todo el período.
               {p.usuarios.length > MAX_USUARIOS ? ` Las gráficas muestran los ${MAX_USUARIOS} cajeros con más cobros; la tabla los muestra todos.` : ''}
             </p>
             <div className="card scroll" style={{ marginBottom: 14 }}>
@@ -81,6 +143,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
                   <tr>
                     <th>Cajero</th>
                     <th className="n">Cobros</th>
+                    <th className="n">Ventas</th>
                     {datos.indicadoresUsuario.map((d) => <th key={d.id} className="n" title={`${d.nombre} · meta: ${d.meta}`}>{d.id}</th>)}
                   </tr>
                 </thead>
@@ -91,7 +154,8 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
                         {i < MAX_USUARIOS && <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: `var(--${COLORES[i]})`, marginRight: 6 }} />}
                         {u.usuario}
                       </td>
-                      <td className="n">{u.documentos.toLocaleString('en-US')}</td>
+                      <td className="n">{entero(u.documentos)}</td>
+                      <td className="n">{dinero(u.ventas.actual.total)}</td>
                       {datos.indicadoresUsuario.map((d) => {
                         const a = u.actual[d.id];
                         const e = a ? ESTADOS_INDICADOR[a.estado] : null;
@@ -109,16 +173,20 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
                 {datos.indicadoresUsuario.map((d) => `${d.id} ${d.nombre}`).join(' · ')}. En rojo, fuera de meta; en ámbar, atención.
               </p>
             </div>
+            <h3 style={{ margin: '14px 0 8px', fontSize: 15 }}>Ventas</h3>
             <div className="tb">
-              {datos.indicadoresUsuario.map((d) => (
-                <Tarjeta
-                  key={d.id}
-                  d={d}
-                  etiquetas={etiquetasU}
-                  series={usuarios.map((u, i) => ({ nombre: u.usuario, color: COLORES[i]!, valores: u.series[d.id] ?? [] }))}
-                />
-              ))}
+              <Cifra titulo="Ventas por cajero (US$)" nota={`total ${CADA[datos.agruparUsuario]}`}>
+                <Grafico tipo="line" formato="dinero" unidad="USD" etiquetas={etiquetasU} series={usuarios.map((u, i) => ({ nombre: u.usuario, color: COLORES[i]!, valores: u.ventas.series.total }))} alto={190} />
+              </Cifra>
+              <Cifra titulo="Cobros por cajero" nota={`tiquetes facturados ${CADA[datos.agruparUsuario]}`}>
+                <Grafico tipo="line" formato="numero" unidad="n" etiquetas={etiquetasU} series={usuarios.map((u, i) => ({ nombre: u.usuario, color: COLORES[i]!, valores: u.ventas.series.documentos }))} alto={190} />
+              </Cifra>
             </div>
+            <PorProceso
+              procesos={datos.procesos}
+              defs={datos.indicadoresUsuario}
+              tarjeta={(d) => <Tarjeta key={d.id} d={d} etiquetas={etiquetasU} series={usuarios.map((u, i) => ({ nombre: u.usuario, color: COLORES[i]!, valores: u.series[d.id] ?? [] }))} />}
+            />
           </section>
         );
       })}

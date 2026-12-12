@@ -11,7 +11,7 @@ import { CamarasRepository, EstadoCajasRepository } from '../ventas/estado-cajas
 import { VentasRepository } from '../ventas/ventas.repository';
 import { fechasDelRango, fugas } from './calculos';
 import {
-  agrupacionPara, agrupacionUsuario, calcularIndicadores, DEFINICIONES, deUsuario, etiquetaPeriodo, metaNumerica, periodos, PROCESOS, TENDENCIA_PARQUEO, TENDENCIA_USUARIO, tendencia,
+  agrupacionPara, agrupacionUsuario, calcularIndicadores, porHora, ventasPorPeriodo, DEFINICIONES, deUsuario, etiquetaPeriodo, metaNumerica, periodos, PROCESOS, TENDENCIA_PARQUEO, TENDENCIA_USUARIO, tendencia,
   type Agrupacion, type DatosIndicadores, type Estado,
 } from './indicadores';
 
@@ -81,15 +81,22 @@ export class IndicadoresController {
     const parqueos = [];
     for (const l of lic) {
       if (!l.activa) {
-        parqueos.push({ ...l, parqueoTendencia: null, usuarios: null });
+        parqueos.push({ ...l, parqueoTendencia: null, ventas: null, porHora: null, capacidad: null, usuarios: null });
         continue;
       }
       const datos = await this.datos(l.parqueo.id, f.desde, f.hasta);
       const docs = new Map<string, number>();
       for (const v of datos.ventas) if (!v.anulada) docs.set(v.cajero, (docs.get(v.cajero) ?? 0) + 1);
       for (const t of datos.turnos) if (!docs.has(t.cajero)) docs.set(t.cajero, 0);
-      const usuarios = [...docs.entries()].sort((a, b) => b[1] - a[1]).map(([usuario, documentos]) => ({ usuario, documentos, ...tendencia(deUsuario(datos, usuario), psU, TENDENCIA_USUARIO) }));
-      parqueos.push({ ...l, parqueoTendencia: tendencia(datos, ps, TENDENCIA_PARQUEO), usuarios });
+      const usuarios = [...docs.entries()].sort((a, b) => b[1] - a[1]).map(([usuario, documentos]) => ({ usuario, documentos, ...tendencia(deUsuario(datos, usuario), psU, TENDENCIA_USUARIO), ventas: ventasPorPeriodo(deUsuario(datos, usuario), psU) }));
+      parqueos.push({
+        ...l,
+        capacidad: datos.capacidad,
+        ventas: ventasPorPeriodo(datos, ps),
+        porHora: porHora(datos),
+        parqueoTendencia: tendencia(datos, ps, TENDENCIA_PARQUEO),
+        usuarios,
+      });
     }
     return {
       desde: f.desde,
@@ -100,6 +107,7 @@ export class IndicadoresController {
       periodosUsuario: psU.map((p) => ({ ...p, etiqueta: etiquetaPeriodo(p, agruparUsuario) })),
       indicadoresParqueo: def(TENDENCIA_PARQUEO),
       indicadoresUsuario: def(TENDENCIA_USUARIO),
+      procesos: PROCESOS,
       parqueos,
     };
   }
