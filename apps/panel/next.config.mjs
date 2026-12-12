@@ -1,9 +1,12 @@
+import { fileURLToPath } from 'node:url';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   // El panel vive dentro de un monorepo: incluir los archivos de la raíz al empaquetar.
-  outputFileTracingRoot: new URL('../../', import.meta.url).pathname,
+  // fileURLToPath da una ruta válida también en Windows (D:\...), donde .pathname devuelve /D:/...
+  outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)),
   // pdfkit lee sus fuentes (.afm) del disco: no se empaqueta y sus datos se copian a la salida.
   serverExternalPackages: ['pdfkit', 'exceljs'],
   // Node 22 resuelve "module-sync" en estos paquetes y el rastreo de Next no lo sigue: se incluyen completos.
