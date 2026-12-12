@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import platform
+import ssl
 import sys
 import threading
 import time
@@ -31,6 +32,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
 import numpy as np
+
+from pathlib import Path
 
 from .placas import normalizar
 from .votacion import Votacion
@@ -132,7 +135,7 @@ class Motor:
 class Vista:
     """Página local: cámara del navegador (o video de OpenCV), recuadros y últimas lecturas."""
 
-    def __init__(self, puerto: int, motor: Motor, fuente: str):
+    def __init__(self, puerto: int, motor: Motor, fuente: str, certificado: tuple[str, str] | None = None):
         self.jpeg = b""
         self.motor, self.fuente = motor, fuente
         self.lock = threading.Lock()
@@ -193,7 +196,12 @@ class Vista:
                 else:
                     self.send_error(404)
 
-        self.srv = ThreadingHTTPServer(("127.0.0.1", puerto), H)
+        # Con --celular escucha en la red local con HTTPS: el navegador del teléfono solo da la cámara a páginas seguras.
+        self.srv = ThreadingHTTPServer(("0.0.0.0" if certificado else "127.0.0.1", puerto), H)
+        if certificado:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(*certificado)
+            self.srv.socket = ctx.wrap_socket(self.srv.socket, server_side=True)
 
     def iniciar(self, bloquear=False):
         if bloquear:
@@ -266,6 +274,8 @@ def main(argv=None) -> int:
     ap.add_argument("--imagen", help="analiza una foto y termina (sin cámara)")
     ap.add_argument("--anotada", help="con --imagen, guarda la foto con los recuadros")
     ap.add_argument("--sin-enviar", action="store_true", help="no envía las lecturas a la caja")
+    ap.add_argument("--celular", action="store_true",
+                    help="permite abrir la página desde un celular en la misma red Wi-Fi (HTTPS con certificado propio)")
     a = ap.parse_args(argv)
 
     print(f"Cargando modelos {DETECTOR} + {OCR}...")
@@ -276,11 +286,25 @@ def main(argv=None) -> int:
     caja = Caja(a.caja, a.token, a.camara)
     votos = Votacion(votos_minimos=a.votos, confianza_minima=a.confianza)
     motor = Motor(alpr, caja, votos, enviar=not a.sin_enviar)
-    vista = Vista(a.puerto, motor, a.fuente)
+    cert = None
     url = f"http://127.0.0.1:{a.puerto}"
+    if a.celular:
+        from .red import certificado, ip_local, qr_terminal
+
+        ip = ip_local()
+        cert = certificado(Path(os.environ.get("LPR_CERTS", Path(__file__).resolve().parents[1] / ".certs")), ip)
+        url = f"https://{ip}:{a.puerto}"
+    vista = Vista(a.puerto, motor, a.fuente, cert)
 
     if a.fuente == "navegador":
-        print(f"Listo. Abra {url} en Chrome, Edge o Safari y presione «Activar cámara». Ctrl+C para salir.", flush=True)
+        if a.celular:
+            print(qr_terminal(url), flush=True)
+            print(f"Listo para el celular. Conéctelo a la misma red Wi-Fi que esta computadora y abra {url}\n"
+                  "(o escanee el código QR). El navegador avisará que el certificado no es de confianza: es el de esta demo;"
+                  " elija «Avanzado» y «Continuar» (Safari: «Mostrar detalles» y «visitar este sitio web»)."
+                  " Luego presione «Activar cámara» y permita la cámara. Ctrl+C para salir.", flush=True)
+        else:
+            print(f"Listo. Abra {url} en Chrome, Edge o Safari y presione «Activar cámara». Ctrl+C para salir.", flush=True)
         try:
             vista.iniciar(bloquear=True)
         except KeyboardInterrupt:
@@ -341,7 +365,7 @@ function dibujar(L,w,h){cv.width=w;cv.height=h;g.clearRect(0,0,w,h);g.lineWidth=
 async function camaras(){const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');const s=$('#sel');const cur=stream?.getVideoTracks()[0]?.getSettings().deviceId;
  s.innerHTML=d.map((x,i)=>`<option value="${x.deviceId}"${x.deviceId===cur?' selected':''}>${x.label||'Cámara '+(i+1)}</option>`).join('');s.hidden=d.length<2}
 async function activar(id){$('#msg').textContent='';
- if(!navigator.mediaDevices?.getUserMedia){$('#msg').textContent='Este navegador no permite usar la cámara aquí. Abra http://127.0.0.1:'+location.port+' en Chrome o Safari.';return}
+ if(!navigator.mediaDevices?.getUserMedia){$('#msg').textContent=location.hostname==='127.0.0.1'||location.hostname==='localhost'?'Este navegador no permite usar la cámara aquí. Abra la página en Chrome o Safari.':'El navegador solo da la cámara a páginas seguras. En la computadora, inicie la cámara de placas con la opción --celular y abra la dirección https que muestra.';return}
  try{stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1280},height:{ideal:720},facingMode:'environment'},audio:false});
   v.srcObject=stream;v.hidden=false;await v.play();$('#act').textContent='Cámara activa';$('#act').disabled=true;await camaras();if(!corriendo){corriendo=true;ciclo()}}
  catch(e){$('#msg').textContent=e.name==='NotAllowedError'?'El navegador no tiene permiso para la cámara. Haga clic en el ícono de cámara de la barra de direcciones y permita el acceso; en Mac revise también Configuración del Sistema > Privacidad y seguridad > Cámara para Chrome o Safari.':e.name==='NotFoundError'?'No se encontró ninguna cámara.':e.name==='NotReadableError'?'La cámara está en uso por otra aplicación (Zoom, Teams, FaceTime). Ciérrela y vuelva a intentar.':'No se pudo abrir la cámara: '+e.message}}

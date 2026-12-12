@@ -19,6 +19,16 @@ Servicio en Python que lee una cámara, reconoce la placa y la envía a la caja 
 
 Opciones (después de `node scripts/iniciar-camara.mjs`): `--camara salida`, `--caja http://127.0.0.1:8081` (Cruz Roja), `--fuente 0` o `--fuente 1` (cámara leída por Python, no por el navegador), `--fuente rtsp://…` (cámara IP del parqueo), `--imagen foto.jpg --anotada salida.jpg` (prueba con una foto), `--sin-enviar`.
 
+## Probar con la cámara del celular
+
+1. Arranque la demo en la computadora como siempre.
+2. Abra la cámara en modo celular: en Mac, doble clic en `scripts/Iniciar cámara en el celular.command`; en Windows, `scripts\Iniciar camara en el celular.cmd`; en cualquiera, `node scripts/iniciar-camara.mjs --celular`.
+3. Conecte el celular a la misma red Wi-Fi y escanee el código QR que aparece en la ventana (o escriba la dirección `https://<ip-de-la-computadora>:8090`).
+4. El navegador avisa que el certificado no es de confianza: es un certificado propio de la demo, necesario porque el celular solo da la cámara a páginas seguras. Elija «Avanzado» y «Continuar» (en iPhone: «Mostrar detalles» y «visitar este sitio web»).
+5. Presione «Activar cámara», permita la cámara y apunte a una placa. La placa aparece en «Boleto de entrada» de la caja abierta en la computadora.
+
+El reconocimiento corre en la computadora; el celular solo envía las imágenes. Si no abre, revise que la red no aísle a los dispositivos entre sí (algunas redes de invitados lo hacen) y que el firewall permita el puerto 8090.
+
 ## Producción
 
 Cada carril (entrada y salida) usa una cámara IP con RTSP apuntando a la placa, en el mismo equipo de la caja o en un mini PC. Variables: `LPR_FUENTE`, `LPR_CAMARA`, `CAJA_URL`, `TOKEN_CAMARA` (el mismo de la caja, en el gestor de secretos; nunca en el repositorio). Si la precisión con placas reales no basta, fast-plate-ocr permite reentrenar el OCR con fotos de placas salvadoreñas.

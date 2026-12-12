@@ -8,11 +8,12 @@
 //   node scripts/iniciar-camara.mjs --fuente 0                             cámara leída por Python (USB)
 //   node scripts/iniciar-camara.mjs --fuente rtsp://usuario:clave@ip/stream   cámara IP del parqueo
 //   node scripts/iniciar-camara.mjs --imagen foto.jpg --anotada salida.jpg     prueba con una foto
+//   node scripts/iniciar-camara.mjs --celular                              usar la cámara del celular (misma red Wi-Fi)
 //
 // Windows: doble clic en scripts\Iniciar camara de placas.cmd. macOS: Iniciar cámara de placas.command.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,10 +107,20 @@ for (const s of [hijo.stdout, hijo.stderr]) {
     appendFileSync(LOG, d);
   });
 }
+// Con --celular la página usa HTTPS con certificado propio: se revisa que el puerto acepte conexiones.
+const celular = args.includes('--celular');
+const escucha = (puerto) =>
+  new Promise((ok) => {
+    const s = createConnection({ host: '127.0.0.1', port: Number(puerto) }, () => {
+      s.end();
+      ok(true);
+    });
+    s.on('error', () => ok(false));
+  });
 if (!conImagen) {
   (async () => {
     for (let i = 0; i < 120; i++) {
-      if (await responde(`http://127.0.0.1:${PUERTO}/lecturas`)) return abrir(`http://127.0.0.1:${PUERTO}`);
+      if (celular ? await escucha(PUERTO) : await responde(`http://127.0.0.1:${PUERTO}/lecturas`)) return celular ? undefined : abrir(`http://127.0.0.1:${PUERTO}`);
       await new Promise((r) => setTimeout(r, 1000));
     }
   })();
