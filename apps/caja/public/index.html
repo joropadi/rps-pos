@@ -32,6 +32,13 @@ dialog.md .fld{display:flex;flex-direction:column;margin-bottom:10px}dialog.md .
 .acc{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.acc .btn{min-height:38px;font-size:14px;padding:4px 12px}
 .est{font-size:12px;border-radius:10px;padding:1px 8px;background:color-mix(in oklab,var(--ink) 8%,transparent)}.est.bad{background:color-mix(in oklab,var(--bad) 18%,transparent);color:var(--bad)}.est.w{background:color-mix(in oklab,var(--warn) 22%,transparent)}
 .eq{width:100%;border-collapse:collapse;font-size:14px}.eq td{padding:4px 0}.eq td.n{text-align:right;font-variant-numeric:tabular-nums}.eq tr.t td{border-top:1px solid var(--line);font-weight:700;padding-top:6px}
+/* Visor de cámara de placas */
+.visor{margin-bottom:14px;padding:12px}.visor .vh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:14px}
+.visor .vh small{color:var(--mut);font-size:12.5px;text-align:right}.visor .vv{position:relative;background:#0b1220;border-radius:10px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+.visor video,.visor img{display:block;width:100%;height:100%;object-fit:contain}.visor canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.visor .vmsg{position:absolute;inset:0;display:grid;place-content:center;gap:10px;padding:14px;text-align:center;color:#dfe7f2;font-size:13.5px;line-height:1.4}
+.visor .vf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--mut);min-height:22px}.visor .vf b{font-family:ui-monospace,monospace;font-size:15px;color:var(--ink);letter-spacing:.04em}
+.visor select{max-width:150px;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:2px 4px}
 </style>
 </head><body class="locked">
 <header class="top" hidden id="topbar">
@@ -199,6 +206,49 @@ function nav(){const cur=location.hash.slice(1)||'apertura';const bd={salida:E.v
  $('#nav').innerHTML=h}
 document.addEventListener('keydown',e=>{if(sesion&&TECLAS[e.key]&&!$('#md').open){e.preventDefault();location.hash=TECLAS[e.key]}});
 window.addEventListener('hashchange',()=>{if(sesion)refrescar().then(go)});
+
+/* ---- Visor de cámara (Boleto de entrada) ----
+   Si el lector de placas usa la cámara del navegador, esta página toma la cámara y la caja pasa cada imagen
+   al lector; si el lector usa una cámara IP (RTSP), se muestra su video. La placa confirmada llega sola al campo Placa. */
+const VS={stream:null,corriendo:false,est:null,timer:null};
+const visorParar=()=>{VS.corriendo=false;VS.stream?.getTracks().forEach(t=>t.stop());VS.stream=null;clearInterval(VS.timer)};
+async function visorIniciar(){const el=$('#visor');if(!el)return;visorParar();
+ el.innerHTML=`<div class="vh"><b>Cámara de entrada</b><small id="vEst">Conectando con el lector…</small></div><div class="vv" id="vv"></div><div class="vf"><span id="vUlt">Sin lecturas todavía</span><select id="vSel" hidden aria-label="Cámara"></select></div>`;
+ let e;try{e=await api('GET','/visor/estado')}catch{e={disponible:false}}VS.est=e;if(!$('#visor'))return;
+ if(!e.disponible){$('#vEst').textContent='Lector de placas cerrado';
+  $('#vv').innerHTML=`<div class="vmsg"><span>El lector de placas no está abierto en esta computadora. Abra <b>Iniciar cámara de placas</b> y luego presione Reintentar.</span><span><button class="btn" id="vRe">Reintentar</button></span></div>`;$('#vRe').onclick=visorIniciar;return}
+ if(e.fuente&&e.fuente!=='navegador'){$('#vv').innerHTML=`<img src="${esc(e.url)}/video" alt="Video de la cámara de entrada con las placas detectadas">`}
+ else{$('#vv').innerHTML=`<video id="vV" playsinline muted></video><canvas id="vC"></canvas><div class="vmsg" id="vM"><span><button class="btn pri" id="vAct">${CAM}Activar cámara</button></span><span>Use la cámara de esta computadora o una cámara USB.</span></div>`;
+  $('#vAct').onclick=()=>visorActivar();$('#vSel').onchange=ev=>visorActivar(ev.target.value);
+  navigator.permissions?.query({name:'camera'}).then(p=>{if(p.state==='granted'&&$('#vAct'))visorActivar()}).catch(()=>{})}
+ const estado=async()=>{if(!$('#visor')){visorParar();return}let x;try{x=await api('GET','/visor/estado')}catch{return}
+  $('#vEst').textContent=x.disponible?`Lector activo · ${x.fps??0} lecturas/s`:'Lector de placas cerrado';
+  const u=x.lecturas?.[0];if(u&&$('#vUlt'))$('#vUlt').innerHTML=`Última: <b>${esc(u.visible)}</b> · ${esc(u.hora)} · ${Math.round(u.confianza*100)} %`};
+ estado();VS.timer=setInterval(estado,2000)}
+async function visorActivar(id){const v=$('#vV');if(!v)return;
+ if(!navigator.mediaDevices?.getUserMedia){$('#vM').innerHTML='<span>Este navegador no permite usar la cámara aquí. Abra la caja en Chrome, Edge o Safari en esta computadora.</span>';return}
+ try{VS.stream?.getTracks().forEach(t=>t.stop());
+  VS.stream=await navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1280},height:{ideal:720},facingMode:'environment'},audio:false});
+  v.srcObject=VS.stream;await v.play();$('#vM')?.remove();
+  /* El recuadro debe calzar con el video: el visor toma la proporción de la cámara. */
+  if(v.videoWidth&&$('#vv'))$('#vv').style.aspectRatio=`${v.videoWidth}/${v.videoHeight}`;
+  const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput'),cur=VS.stream.getVideoTracks()[0]?.getSettings().deviceId,s=$('#vSel');
+  if(s){s.innerHTML=d.map((x,i)=>`<option value="${esc(x.deviceId)}"${x.deviceId===cur?' selected':''}>${esc(x.label||'Cámara '+(i+1))}</option>`).join('');s.hidden=d.length<2}
+  if(!VS.corriendo){VS.corriendo=true;visorCiclo()}}
+ catch(e){const m=e.name==='NotAllowedError'?'El navegador no tiene permiso para la cámara. Permítala desde el ícono de la barra de direcciones (en Mac, también en Configuración del Sistema > Privacidad y seguridad > Cámara).':e.name==='NotFoundError'?'No se encontró ninguna cámara.':e.name==='NotReadableError'?'La cámara está en uso por otra aplicación o por la página del lector. Ciérrela y vuelva a intentar.':'No se pudo abrir la cámara: '+e.message;
+  if($('#vM'))$('#vM').innerHTML=`<span>${esc(m)}</span><span><button class="btn" id="vAct">Reintentar</button></span>`,$('#vAct').onclick=()=>visorActivar()}}
+async function visorCiclo(){const tmp=document.createElement('canvas');
+ while(VS.corriendo){const v=$('#vV'),cv=$('#vC');if(!v||!cv){visorParar();return}
+  if(!v.videoWidth){await new Promise(r=>setTimeout(r,200));continue}
+  const w=v.videoWidth,h=v.videoHeight;tmp.width=w;tmp.height=h;tmp.getContext('2d').drawImage(v,0,0,w,h);
+  const b=await new Promise(r=>tmp.toBlob(r,'image/jpeg',.85));
+  try{const r=await fetch('/api/visor/analizar',{method:'POST',headers:{'content-type':'image/jpeg'},body:b});
+   if(r.status===401){visorParar();return}const j=await r.json();if(!r.ok)throw new Error(j.mensaje);visorDibujar(cv,j.lecturas||[],w,h)}
+  catch(err){if($('#vEst'))$('#vEst').textContent=err.message||'El lector de placas no responde';await new Promise(r=>setTimeout(r,1500))}}}
+function visorDibujar(cv,L,w,h){cv.width=w;cv.height=h;const g=cv.getContext('2d');g.clearRect(0,0,w,h);g.lineWidth=Math.max(2,w/320);const fs=Math.round(w/28);g.font=`bold ${fs}px system-ui`;
+ for(const x of L){const [x1,y1,x2,y2]=x.caja,c=x.placa?'#2fb46e':'#f08c00';g.strokeStyle=c;g.strokeRect(x1,y1,x2-x1,y2-y1);
+  const t=`${x.visible||x.texto||'?'}  ${Math.round(x.confianza*100)}%`,tw=g.measureText(t).width+12,th=fs+10;g.fillStyle=c;g.fillRect(x1,Math.max(0,y1-th),tw,th);g.fillStyle='#fff';g.fillText(t,x1+6,Math.max(th-8,y1-8))}}
+window.addEventListener('hashchange',()=>{if(location.hash!=='#entrada')visorParar()});
 function go(){const id=location.hash.slice(1);const v=V[id]?id:(E.turno?'entrada':'apertura');if(id!==v)history.replaceState(null,'','#'+v);nav();$('#main').innerHTML='';V[v]();$('#main').focus?.()}
 
 const turnoAjeno=()=>E.turno&&E.turno.usuario&&E.turno.usuario!==sesion.usuario&&!puedeAutorizar();
@@ -235,8 +285,8 @@ V.entrada=async()=>{const tf=E.tarifas;
  <div id="msg"></div><div class="lbl">Tipo de vehículo · tarifa por hora o fracción</div><div class="vt" id="tys">${TY.map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="false">${vsvg(k)}<b>${n}</b><small>${money(tf.porTipo[k].diurna)} diurna · ${money(tf.porTipo[k].nocturna)} nocturna</small></button>`).join('')}</div>
  <div style="margin-top:18px"><button class="btn pri lg" id="emit" ${E.turno&&!turnoAjeno()?'':'disabled'}>Generar e imprimir boleto <kbd>Enter</kbd></button></div>
  <div class="lbl">Últimas entradas · <span id="nDentro">${E.vehiculosDentro}</span> vehículos dentro</div><div class="inside" id="ins"></div>
- </div><div id="tk">${waitTk('El boleto se imprime aquí')}</div></div>`;
- setTimeout(()=>$('#pl')?.focus());
+ </div><div><section class="card visor" id="visor" aria-label="Visor de la cámara de entrada"></section><div id="tk">${waitTk('El boleto se imprime aquí')}</div></div></div>`;
+ setTimeout(()=>$('#pl')?.focus());visorIniciar();
  const ultimas=async()=>{const L=await api('GET','/dentro');if($('#nDentro'))$('#nDentro').textContent=E.vehiculosDentro;$('#ins').innerHTML=L.sort((a,b)=>b.entrada.localeCompare(a.entrada)).slice(0,8).map(v=>`<span>${fh(v.entrada)} · ${esc(v.placa)}</span>`).join('')};ultimas();
  let ty=null,seq=0;const setT=t=>{ty=t;document.querySelectorAll('#tys button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))};
  const read=async()=>{const v=$('#pl').value.trim().toUpperCase();if(!v){$('#msg').innerHTML='';setT(null);return}const n=++seq;

@@ -74,6 +74,7 @@ async function iniciar() {
 
   const app = crearServidor(caja, crearImpresora(process.env.IMPRESORA ?? 'archivo:./impresiones.txt'), {
     tokenCamara: requerida('TOKEN_CAMARA'),
+    lprUrl: process.env.LPR_URL ?? 'http://127.0.0.1:8090',
     usuarios,
     secretoSesion: requerida('SECRETO_QR'),
     central,

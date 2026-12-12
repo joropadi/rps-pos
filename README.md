@@ -43,6 +43,8 @@ La forma rápida funciona igual en Windows, macOS y Linux; solo necesita Node.js
 
 La demo instala, compila, arranca la API central, las cajas y el panel, y abre el navegador. `node scripts/iniciar-demo.mjs --prueba` arranca todo, verifica que responde y se detiene. La cámara instala su propio Python 3.12 con uv; no hace falta tener Python. El CI prueba los dos lanzadores en Windows, macOS y Linux.
 
+La pantalla **Boleto de entrada** de la caja trae el **visor de la cámara**: con el lector de placas abierto, se presiona «Activar cámara» y se ve el video con la placa detectada; la caja pasa las imágenes al lector (`LPR_URL`, por omisión `http://127.0.0.1:8090`) o, si el lector usa una cámara IP, muestra su video.
+
 Para probar la lectura de placas con la cámara del celular (misma red Wi-Fi): `Iniciar cámara en el celular.command` en Mac, `Iniciar camara en el celular.cmd` en Windows o `node scripts/iniciar-camara.mjs --celular`; escanee el código QR que aparece (detalles en `apps/lpr/README.md`).
 
 En producción con Windows, la impresora TM-T20 por USB se configura con `IMPRESORA=dispositivo:\\localhost\TM-T20` (impresora compartida) o `dispositivo:\\.\COM3` (puerto del driver virtual de Epson); en Linux, `dispositivo:/dev/usb/lp0`; por red, `tcp://IP:9100`.

@@ -22,6 +22,8 @@ export interface OpcionesServidor {
   alCerrar?: () => void;
   /** Solo en demos: permite simular la caída de Hacienda y muestra los usuarios de prueba. */
   demo?: { central: CentralSimulable; claveUsuarios: string };
+  /** Servicio local de lectura de placas (apps/lpr) para el visor de cámara de la caja. */
+  lprUrl?: string;
   /** Para pruebas: reloj del bloqueo por intentos. */
   reloj?: () => number;
 }
@@ -308,6 +310,27 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     });
     o.alCerrar?.();
     res.json({ ...r2, impreso: await imprimir(r2.tiquete, true) });
+  });
+
+  // Visor de cámara dentro de la caja: la página toma la cámara del navegador y la caja pasa las
+  // imágenes al servicio de placas local; si el servicio lee de una cámara IP, la página muestra su video.
+  const lpr = (o.lprUrl ?? 'http://127.0.0.1:8090').replace(/\/$/, '');
+  r.get('/visor/estado', async (_req, res) => {
+    try {
+      const x = (await (await fetch(`${lpr}/lecturas`, { signal: AbortSignal.timeout(1500) })).json()) as Record<string, unknown>;
+      res.json({ disponible: true, url: lpr, fuente: x.fuente, camara: x.camara, fps: x.fps, caja: x.caja, lecturas: x.lecturas });
+    } catch {
+      res.json({ disponible: false, url: lpr });
+    }
+  });
+  r.post('/visor/analizar', express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '8mb' }), async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new ErrorCaja('DATOS', 'Imagen vacía.');
+    try {
+      const r2 = await fetch(`${lpr}/analizar`, { method: 'POST', body: req.body, headers: { 'content-type': 'image/jpeg' }, signal: AbortSignal.timeout(5000) });
+      res.status(r2.status).json(await r2.json());
+    } catch {
+      res.status(503).json({ mensaje: 'El lector de placas no responde. Abra «Iniciar cámara de placas» en esta computadora.' });
+    }
   });
 
   r.get('/camara/:camara', (req, res) => {

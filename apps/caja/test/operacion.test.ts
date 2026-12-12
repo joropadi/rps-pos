@@ -307,6 +307,39 @@ describe('servidor: seguridad de la caja', () => {
     await request(app).post('/api/login').send({ usuario: 'alopez', clave: '1234' }).expect(200);
   });
 
+  it('visor de cámara: consulta el lector de placas y le pasa las imágenes', async () => {
+    const { createServer } = await import('node:http');
+    const recibidas: number[] = [];
+    const lpr = createServer((req, res) => {
+      if (req.url === '/lecturas') {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ fuente: 'navegador', camara: 'entrada', fps: 12.5, caja: 'conectada', lecturas: [{ placa: 'P512873', visible: 'P 512-873' }] }));
+      }
+      let n = 0;
+      req.on('data', (c: Buffer) => (n += c.length));
+      req.on('end', () => {
+        recibidas.push(n);
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ lecturas: [{ caja: [1, 2, 3, 4], placa: 'P512873', visible: 'P 512-873', confianza: 0.99 }], nueva: true }));
+      });
+    });
+    await new Promise<void>((ok) => lpr.listen(0, '127.0.0.1', ok));
+    const puerto = (lpr.address() as { port: number }).port;
+    const impresora: Impresora = { imprimir: async () => undefined };
+    const conLpr = crearServidor(caja, impresora, { tokenCamara: 't', usuarios: () => usuarios, secretoSesion: 's', central, lprUrl: `http://127.0.0.1:${puerto}` });
+    await request(conLpr).get('/api/visor/estado').expect(401); // requiere sesión
+    const a = request.agent(conLpr);
+    await a.post('/api/login').send({ usuario: 'alopez', clave: '1234' }).expect(200);
+    expect((await a.get('/api/visor/estado').expect(200)).body).toMatchObject({ disponible: true, fuente: 'navegador', fps: 12.5 });
+    const r = await a.post('/api/visor/analizar').set('content-type', 'image/jpeg').send(Buffer.alloc(2048, 1)).expect(200);
+    expect(r.body.lecturas[0].placa).toBe('P512873');
+    expect(recibidas).toEqual([2048]);
+    await new Promise<void>((ok) => lpr.close(() => ok()));
+    // Sin lector: lo informa sin romper la caja.
+    expect((await a.get('/api/visor/estado').expect(200)).body.disponible).toBe(false);
+    expect((await a.post('/api/visor/analizar').set('content-type', 'image/jpeg').send(Buffer.alloc(10, 1)).expect(503)).body.mensaje).toMatch(/lector de placas/);
+  });
+
   it('obliga a cambiar la contraseña inicial antes de operar', async () => {
     const a = await sesion('nuevo');
     expect((await a.get('/api/estado').expect(403)).body.codigo).toBe('DEBE_CAMBIAR');
