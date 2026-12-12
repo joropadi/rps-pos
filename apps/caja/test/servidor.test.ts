@@ -10,7 +10,7 @@ import { crearServidor } from '../src/servidor';
 import { hashClave, type UsuarioCaja } from '../src/usuarios';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 
 const centralCaida: ClienteCentral = {
   emitirDte: async () => {
@@ -137,6 +137,6 @@ describe('servidor local de caja', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rps-'));
     respaldar(db, dir, 90, new Date('2026-01-01T00:00:00Z'));
     const ruta = respaldar(db, dir, 90, new Date());
-    expect(readdirSync(dir)).toContain(ruta.split('/').at(-1));
+    expect(readdirSync(dir)).toContain(basename(ruta));
   });
 });
