@@ -106,7 +106,8 @@ dialog.md .fld{display:flex;flex-direction:column;margin-bottom:10px}dialog.md .
   <label class="fld">Contraseña<span class="pw"><input id="lgp" type="password" autocomplete="current-password"><button type="button" id="lgs">Mostrar</button></span></label>
   <div class="lg-err" id="lge" role="alert"></div>
   <button class="btn pri lg" type="submit">Entrar</button>
-  <div class="demo-users" id="lgDemo" hidden><p>Usuarios de la demo · contraseña <b id="lgClave"></b> para todos</p><div id="lgl"></div></div>
+  <p class="lg-turno" id="lgTurno" hidden></p>
+ <div class="demo-users" id="lgDemo" hidden><p>Usuarios de la demo · contraseña <b id="lgClave"></b> para todos</p><div id="lgl"></div></div>
  </form>
  <form class="lg-box" id="cvf" novalidate hidden>
   <h1>Cambie su contraseña</h1><p class="sub" id="cvSub">Es su primer ingreso: elija una contraseña personal antes de operar.</p>
@@ -152,7 +153,7 @@ function toast(m,k=''){const t=document.createElement('div');t.className='toast 
 async function api(m,ruta,body){
  const r=await fetch('/api'+ruta,{method:m,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));
- if(r.status===401&&ruta!=='/login'&&ruta!=='/clave'){sesion=null;mostrarLogin();throw new Error('Sesión vencida')}
+ if(r.status===401&&ruta!=='/login'&&ruta!=='/clave'){const habia=sesion;sesion=null;mostrarLogin();if(habia)toast('La sesión terminó. Inicie sesión de nuevo.','w');throw new Error('Sesión vencida')}
  if(r.status===403&&j.codigo==='DEBE_CAMBIAR'){mostrarCambio(true);throw new Error(j.mensaje)}
  if(!r.ok)throw Object.assign(new Error(j.mensaje||'Error en la caja'),j);
  return j}
@@ -165,7 +166,7 @@ function ticketHtml(t){
  if(t.qrSvg){const q=`<span class="qr c">${t.qrSvg}</span>`;html=qrAt>=0?partes.map((l,i)=>i===qrAt?q:l).join('\n'):html+'\n'+q}
  return `<div class="slot"></div><div class="ticket print">${html}</div>`}
 
-let sesion=null,demo=null,E=null,selNum=null;
+let sesion=null,demo=null,E=null,selNum=null,turnoDe=null;
 const puedeAutorizar=()=>sesion&&AUTORIZA.includes(sesion.rol);
 
 /* ---------- ventana de autorización y motivo ----------
@@ -219,14 +220,20 @@ async function iniciar(){
  // Al abrir o recargar la caja siempre se pide usuario y contraseña: se cierra cualquier sesión anterior.
  await fetch('/api/logout',{method:'POST'}).catch(()=>{});
  const s=await fetch('/api/sesion').then(r=>r.json());
- demo=s.demo;sesion=s.usuario;
+ demo=s.demo;sesion=s.usuario;turnoDe=s.turnoDe;
  if(!sesion)return mostrarLogin();
  if(sesion.debeCambiar)return mostrarCambio(true);
  await entrar()}
 function mostrarLogin(){
+ // Si el login ya está en pantalla no se vuelve a armar ni se mueve el cursor (evita saltar del campo de contraseña al de usuario).
+ const yaVisible=!$('#login').hidden&&!$('#lgf').hidden;
+ // Detiene todo lo que consulta a la caja en segundo plano (visor, cámara) y limpia la pantalla anterior.
+ try{visorParar()}catch{}clearInterval(window.__cam);$('#main').innerHTML='';
+ if(yaVisible)return;
  $('#login').hidden=false;$('#lgf').hidden=false;$('#cvf').hidden=true;$('#topbar').hidden=true;$('#app').hidden=true;$('#demoBar').hidden=true;document.body.classList.add('locked');
  $('#lgDemo').hidden=!demo;
- if(demo){$('#lgClave').textContent=demo.clave||'la de la demo';$('#lgl').innerHTML=demo.usuarios.map(u=>`<button type="button" data-u="${esc(u.usuario)}">${esc(u.usuario)}<small>${esc(u.rol)}</small></button>`).join('')}
+ if(demo){$('#lgClave').textContent=demo.clave||'la de la demo';$('#lgl').innerHTML=demo.usuarios.map(u=>`<button type="button" data-u="${esc(u.usuario)}"${turnoDe?.usuario===u.usuario?' class="turno"':''}>${esc(u.usuario)}<small>${esc(u.rol)}${turnoDe?.usuario===u.usuario?' · turno abierto':''}</small></button>`).join('')}
+ $('#lgTurno').hidden=!turnoDe;if(turnoDe)$('#lgTurno').innerHTML=`Hay un turno abierto de <b>${esc(turnoDe.cajero)}</b>${turnoDe.usuario?` (usuario <b>${esc(turnoDe.usuario)}</b>)`:''}. Ingrese con ese usuario para seguir cobrando, o con un supervisor para operarlo o cerrarlo.`;
  setTimeout(()=>$('#lgu').focus())}
 function mostrarCambio(obligatorio){
  $('#login').hidden=false;$('#lgf').hidden=true;$('#cvf').hidden=false;$('#topbar').hidden=true;$('#app').hidden=true;document.body.classList.add('locked');

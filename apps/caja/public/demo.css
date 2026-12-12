@@ -224,3 +224,5 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--sea)}
 .hm div{height:20px;display:flex;align-items:center;justify-content:center;border-radius:2px;font-variant-numeric:tabular-nums}
 .hm .h{color:var(--mut);justify-content:flex-end;padding-right:6px}
 .pg{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px}
+.lg-turno{margin:16px 0 0;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in oklab,var(--warn,#b7791f) 45%,transparent);background:color-mix(in oklab,var(--warn,#b7791f) 10%,var(--panel));font-size:13.5px;line-height:1.45}
+.demo-users button.turno{border-color:var(--warn,#b7791f);box-shadow:0 0 0 2px color-mix(in oklab,var(--warn,#b7791f) 30%,transparent)}

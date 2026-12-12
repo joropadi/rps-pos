@@ -138,6 +138,8 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     const u = sesionDe(req);
     res.json({
       usuario: u ? { usuario: u.usuario, nombre: u.nombre, rol: u.rol, debeCambiar: Boolean(u.debeCambiar) } : null,
+      // Quién tiene el turno abierto, para avisarlo en la pantalla de inicio de sesión.
+      turnoDe: (() => { const t = caja.turnoAbierto(); return t ? { cajero: t.cajero, usuario: t.usuario } : null; })(),
       demo: o.demo ? { usuarios: usuarios().map((x) => ({ usuario: x.usuario, rol: x.rol })), clave: o.demo.claveUsuarios } : null,
     });
   });
