@@ -56,6 +56,9 @@ export default async function Indicadores({ searchParams }: { searchParams: Prom
         exportar="indicadores"
       />
       <Aviso error={error} />
+      <p className="sub" style={{ margin: '0 0 12px' }}>
+        <a href={`/tendencias?periodo=${f.periodo}&parqueo=${f.parqueo}`}>Ver el tablero gráfico con la tendencia por parqueo y por cajero →</a>
+      </p>
       {datos?.parqueos.map((p) => (
         <section key={p.parqueo.id} className="card scroll" style={{ marginBottom: 16 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>{p.parqueo.nombre}</h2>

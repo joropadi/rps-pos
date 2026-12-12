@@ -33,17 +33,32 @@ function useTema(): string {
 export interface Serie {
   nombre: string;
   valores: (number | null)[];
-  color: 's1' | 's2' | 's3' | 's4';
+  color: 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
 }
 
-export function Grafico({ tipo, etiquetas, series, formato }: { tipo: 'line' | 'bar'; etiquetas: string[]; series: Serie[]; formato: 'dinero' | 'numero' }) {
+/** Texto de un valor con su unidad (indicadores). */
+const conUnidad = (v: number, unidad: string) =>
+  unidad === 'USD' ? `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}` : `${Math.round(v * 10) / 10}${unidad === 'n' ? '' : unidad === '%' ? ' %' : ` ${unidad}`}`;
+
+export function Grafico({ tipo, etiquetas, series, formato, unidad, meta, alto }: {
+  tipo: 'line' | 'bar';
+  etiquetas: string[];
+  series: Serie[];
+  formato: 'dinero' | 'numero';
+  /** Unidad del indicador (%, s, h, USD, n...): formatea ejes y etiquetas. */
+  unidad?: string;
+  /** Meta: se dibuja como línea punteada. */
+  meta?: number | null;
+  alto?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const modo = useTema();
   useEffect(() => {
     if (!ref.current) return;
     const linea = colorCss('line');
     const mut = colorCss('mut');
-    const fmt = (v: number) => (formato === 'dinero' ? `$${Math.round(v).toLocaleString('en-US')}` : String(Math.round(v * 10) / 10));
+    const fmt = (v: number) => (unidad ? conUnidad(v, unidad) : formato === 'dinero' ? `$${Math.round(v).toLocaleString('en-US')}` : String(Math.round(v * 10) / 10));
+    const metaSet = meta === null || meta === undefined ? [] : [{ label: 'Meta', data: etiquetas.map(() => meta), borderColor: mut, backgroundColor: mut, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0 }];
     const g = new Chart(ref.current, {
       type: tipo,
       data: {
@@ -51,24 +66,24 @@ export function Grafico({ tipo, etiquetas, series, formato }: { tipo: 'line' | '
         datasets: series.map((s) => {
           const c = colorCss(s.color);
           return tipo === 'line'
-            ? { label: s.nombre, data: s.valores, borderColor: c, backgroundColor: c, borderWidth: 2, pointRadius: etiquetas.length < 3 ? 5 : 0, pointHoverRadius: 4 }
+            ? { label: s.nombre, data: s.valores, borderColor: c, backgroundColor: c, borderWidth: 2, pointRadius: etiquetas.length < 3 || unidad ? (etiquetas.length > 40 ? 0 : 2.5) : 0, pointHoverRadius: 4, spanGaps: false }
             : { label: s.nombre, data: s.valores, backgroundColor: c, borderRadius: 4, borderSkipped: 'bottom' as const, maxBarThickness: 42 };
-        }),
+        }).concat(metaSet as never[]),
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
         interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${formato === 'dinero' ? `$${Number(c.parsed.y).toFixed(2)}` : c.parsed.y}` } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${unidad ? conUnidad(Number(c.parsed.y), unidad) : formato === 'dinero' ? `$${Number(c.parsed.y).toFixed(2)}` : c.parsed.y}` } } },
         scales: {
           x: { grid: { display: false }, ticks: { color: mut, maxRotation: 0, autoSkipPadding: 14 }, border: { color: linea } },
-          y: { beginAtZero: true, grid: { color: linea }, ticks: { color: mut, callback: (v) => fmt(Number(v)) }, border: { display: false } },
+          y: { beginAtZero: true, grid: { color: linea }, ticks: { color: mut, maxTicksLimit: unidad ? 5 : undefined, callback: (v) => fmt(Number(v)) }, border: { display: false } },
         },
       },
     });
     return () => g.destroy();
-  }, [tipo, etiquetas, series, formato, modo]);
+  }, [tipo, etiquetas, series, formato, modo, unidad, meta]);
   return (
     <>
       {series.length > 1 && (
@@ -79,9 +94,15 @@ export function Grafico({ tipo, etiquetas, series, formato }: { tipo: 'line' | '
               {s.nombre}
             </span>
           ))}
+          {meta !== null && meta !== undefined && (
+            <span>
+              <i style={{ background: 'none', borderTop: '2px dashed var(--mut)', height: 0, alignSelf: 'center' }} />
+              Meta {conUnidad(meta, unidad ?? 'n')}
+            </span>
+          )}
         </div>
       )}
-      <div className="cv">
+      <div className="cv" style={alto ? { height: alto } : undefined}>
         <canvas ref={ref} role="img" aria-label={series.map((s) => s.nombre).join(', ')} />
       </div>
     </>
@@ -222,6 +243,7 @@ const ICONOS: Record<string, string> = {
   abonos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   cobros: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
   mensual: '<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11M14 13h3M14 16h3"/>',
+  tendencias: '<path d="M3 17l5-6 4 3 6-8 3 3"/><path d="M3 21h18"/>',
   indicadores: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   control: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   reglas: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M14 10l-4 4"/>',
@@ -230,7 +252,7 @@ const ICONOS: Record<string, string> = {
 const MENU = [
   ['Operación diaria', [['cierre-diario', 'Cierre diario'], ['cierres', 'Cierres de caja'], ['alertas', 'Alertas']]],
   ['Oficina', [['factura', 'Facturación detallada'], ['documentos', 'Documentos emitidos'], ['clientes', 'Clientes'], ['abonos', 'Abonados'], ['cobros', 'Cuentas por cobrar']]],
-  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas'], ['indicadores', 'Indicadores (KPIs)']]],
+  ['Reportes', [['ventas', 'Panel de ventas'], ['ocupacion', 'Ocupación y horas pico'], ['contingencia', 'Contingencia DTE'], ['fugas', 'Control de fugas'], ['libro', 'Libro de ventas'], ['indicadores', 'Indicadores (KPIs)'], ['tendencias', 'Tablero de indicadores']]],
   ['Mensual', [['mensual', 'Cierre mensual e IVA'], ['control', 'Control de operación']]],
   ['Administración', [['tarifas', 'Tarifas'], ['reglas', 'Convenios y eventos'], ['usuarios', 'Usuarios'], ['parqueos', 'Parqueos'], ['bitacora', 'Bitácora'], ['salud', 'Estado del sistema']]],
 ] as const;

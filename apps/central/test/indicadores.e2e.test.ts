@@ -10,7 +10,7 @@ import { leerConfig } from '../src/config';
 import { migrar } from '../src/db/db';
 import { sembrarDemo } from '../src/demo/semilla';
 import { MotorDteSimulado } from '../src/dte/motor-dte';
-import { calcularIndicadores, DEFINICIONES, evaluar, type DatosIndicadores } from '../src/reportes/indicadores';
+import { agrupacionPara, calcularIndicadores, DEFINICIONES, deUsuario, evaluar, periodos, tendencia, type DatosIndicadores } from '../src/reportes/indicadores';
 import type { FilaReporte } from '../src/ventas/ventas.repository';
 
 const ADMIN = { 'x-admin-key': 'clave-admin' };
@@ -34,6 +34,8 @@ describe('licencias de módulos adicionales', () => {
   });
 });
 
+let calcularBase: () => DatosIndicadores;
+
 describe('cálculo de indicadores', () => {
   const fila = (extra: Partial<FilaReporte> = {}): FilaReporte => ({
     parqueoId: 'octava', cajaId: 'octava-1', fecha: '2026-12-10', tipo: 'liviano', cajero: 'Ana', placa: 'P100001', formaPago: 'efectivo',
@@ -50,8 +52,8 @@ describe('cálculo de indicadores', () => {
       fila({ placa: 'P100004', anulada: true }),
     ],
     turnos: [
-      { cajero: 'Ana', diferencia: -1.5, abiertoEn: T('2026-12-10T06:00:00-06:00'), cerradoEn: T('2026-12-10T14:00:00-06:00'), cerradoPor: null },
-      { cajero: 'Luis', diferencia: 0, abiertoEn: T('2026-12-10T14:00:00-06:00'), cerradoEn: T('2026-12-10T20:00:00-06:00'), cerradoPor: 'admin' },
+      { cajero: 'Ana', fecha: '2026-12-10', diferencia: -1.5, abiertoEn: T('2026-12-10T06:00:00-06:00'), cerradoEn: T('2026-12-10T14:00:00-06:00'), cerradoPor: null },
+      { cajero: 'Luis', fecha: '2026-12-10', diferencia: 0, abiertoEn: T('2026-12-10T14:00:00-06:00'), cerradoEn: T('2026-12-10T20:00:00-06:00'), cerradoPor: 'admin' },
     ],
     eventos: [{ tipo: 'retiro', momento: T('2026-12-10T09:00:00-06:00'), usuario: 'Ana', monto: 40 }, { tipo: 'boleto_corregido', momento: T('2026-12-10T09:00:00-06:00'), usuario: 'Ana', monto: null }, { tipo: 'cortesia', momento: T('2026-12-10T09:00:00-06:00'), usuario: 'Ana', monto: 3 }],
     camaras: [
@@ -65,10 +67,11 @@ describe('cálculo de indicadores', () => {
     cobros: [],
     abonosActivos: [],
     periodos: [],
-    fugas: 1,
+    fugas: [T('2026-12-10T11:00:00-06:00')],
     ahora: T('2026-12-10T23:59:59-06:00'),
     ...extra,
   });
+  calcularBase = () => base();
   const por = (d: DatosIndicadores) => Object.fromEntries(calcularIndicadores(d).map((i) => [i.id, i]));
 
   it('devuelve los 35 indicadores del mapa BPMN', () => {
@@ -119,6 +122,38 @@ describe('cálculo de indicadores', () => {
   });
 });
 
+describe('tendencia de indicadores', () => {
+  it('arma días, semanas de lunes a domingo y meses dentro del rango', () => {
+    expect(periodos('2026-12-01', '2026-12-03', 'dia').map((p) => p.clave)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+    // 1 dic 2026 es martes: la primera semana empieza el lunes 30 nov pero se recorta al rango.
+    expect(periodos('2026-12-01', '2026-12-14', 'semana')).toEqual([
+      { clave: '2026-11-30', desde: '2026-12-01', hasta: '2026-12-06' },
+      { clave: '2026-12-07', desde: '2026-12-07', hasta: '2026-12-13' },
+      { clave: '2026-12-14', desde: '2026-12-14', hasta: '2026-12-14' },
+    ]);
+    expect(periodos('2026-10-15', '2026-12-02', 'mes').map((p) => [p.desde, p.hasta])).toEqual([['2026-10-15', '2026-10-31'], ['2026-11-01', '2026-11-30'], ['2026-12-01', '2026-12-02']]);
+    expect([agrupacionPara('2026-12-01', '2026-12-31'), agrupacionPara('2026-09-01', '2026-12-01'), agrupacionPara('2026-01-01', '2026-12-01')]).toEqual(['dia', 'semana', 'mes']);
+  });
+
+  it('calcula cada periodo por separado y deja vacíos los días sin actividad', () => {
+    const d = { ...calcularBase(), desde: '2026-12-09', hasta: '2026-12-10' };
+    const t = tendencia(d, periodos('2026-12-09', '2026-12-10', 'dia'), ['SAL-02', 'CAJ-01']);
+    expect(t.series['SAL-02']).toEqual([null, 4]);
+    expect(t.series['CAJ-01']).toEqual([null, 50]);
+    expect(t.actual['SAL-02']).toEqual({ valor: 4, estado: 'referencia' });
+  });
+
+  it('separa lo que hizo cada cajero', () => {
+    const d = calcularBase();
+    const ana = tendencia(deUsuario(d, 'Ana'), periodos('2026-12-10', '2026-12-10', 'dia'), ['CAJ-01', 'CAJ-02']);
+    expect(ana.actual['CAJ-01']!.valor).toBe(100);
+    expect(ana.actual['CAJ-02']!.valor).toBe(-1.5);
+    const luis = tendencia(deUsuario(d, 'Luis'), periodos('2026-12-10', '2026-12-10', 'dia'), ['CAJ-01', 'SAL-02']);
+    expect(luis.actual['CAJ-01']!.valor).toBe(0);
+    expect(luis.actual['SAL-02']!.valor).toBe(null); // Luis no cobró
+  });
+});
+
 describe('API del módulo Indicadores', () => {
   let app: INestApplication;
 
@@ -161,5 +196,16 @@ describe('API del módulo Indicadores', () => {
     expect(solo.body.parqueos).toHaveLength(1);
     const cat = await request(app.getHttpServer()).get('/api/v1/reportes/indicadores/catalogo').set(ADMIN).expect(200);
     expect(cat.body.indicadores).toHaveLength(35);
+    const t = await request(app.getHttpServer()).get('/api/v1/reportes/indicadores/tendencia?desde=2026-12-01&hasta=2026-12-11').set(ADMIN).expect(200);
+    expect(t.body.agrupar).toBe('dia');
+    expect(t.body.periodos).toHaveLength(11);
+    const [to, tc] = t.body.parqueos;
+    expect(to.parqueoTendencia.series['SAL-02']).toHaveLength(11);
+    expect(to.parqueoTendencia.series['SAL-02'].filter((x: number | null) => x !== null).length).toBeGreaterThan(8);
+    expect(to.usuarios.length).toBeGreaterThan(1);
+    expect(t.body.agruparUsuario).toBe('semana');
+    expect(to.usuarios[0].series['CAJ-01']).toHaveLength(t.body.periodosUsuario.length);
+    expect(tc).toMatchObject({ activa: false, parqueoTendencia: null, usuarios: null });
+    await request(app.getHttpServer()).get('/api/v1/reportes/indicadores/tendencia?desde=2026-12-01&hasta=2026-12-11&agrupar=hora').set(ADMIN).expect(400);
   }, 60_000);
 });

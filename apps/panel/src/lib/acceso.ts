@@ -22,6 +22,7 @@ export const SECCIONES = {
   control: ['Administrador', 'Supervisor', 'Consulta'],
   /** Módulo adicional (de pago): los parqueos sin licencia se muestran bloqueados. */
   indicadores: ['Administrador', 'Supervisor', 'Consulta'],
+  tendencias: ['Administrador', 'Supervisor', 'Consulta'],
   tarifas: ['Administrador'],
   reglas: ['Administrador'],
   usuarios: ['Administrador'],

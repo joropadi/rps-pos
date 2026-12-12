@@ -176,6 +176,31 @@ export interface Indicadores {
   parqueos: (LicenciaParqueo & { indicadores: Indicador[] | null; resumen: Partial<Record<EstadoIndicador, number>> | null })[];
 }
 
+export interface DefTendencia {
+  id: string;
+  nombre: string;
+  unidad: Indicador['unidad'];
+  meta: string;
+  metaValor: number | null;
+  tier: 'P' | 'R';
+  proceso: string;
+}
+export interface SerieTendencia {
+  series: Record<string, (number | null)[]>;
+  actual: Record<string, { valor: number | null; estado: EstadoIndicador }>;
+}
+export interface TendenciaIndicadores {
+  desde: string;
+  hasta: string;
+  agrupar: 'dia' | 'semana' | 'mes';
+  periodos: { clave: string; desde: string; hasta: string; etiqueta: string }[];
+  agruparUsuario: 'semana' | 'mes';
+  periodosUsuario: { clave: string; desde: string; hasta: string; etiqueta: string }[];
+  indicadoresParqueo: DefTendencia[];
+  indicadoresUsuario: DefTendencia[];
+  parqueos: (LicenciaParqueo & { parqueoTendencia: SerieTendencia | null; usuarios: (SerieTendencia & { usuario: string; documentos: number })[] | null })[];
+}
+
 export const reporte = {
   parqueos: () => llamar<{ parqueos: ParqueoFiltro[] }>('/reportes/parqueos'),
   fugas: (f: Filtro) => llamar<Fugas>(`/reportes/fugas?${consulta(f)}`),
@@ -187,6 +212,8 @@ export const reporte = {
   libro: (f: Filtro) => llamar<Libro>(`/reportes/libro-ventas?${consulta(f)}`),
   /** Módulo adicional Indicadores (solo parqueos con licencia). */
   indicadores: (f: Filtro) => llamar<Indicadores>(`/reportes/indicadores?${consulta({ ...f, cajero: '' })}`),
+  tendenciaIndicadores: (f: Filtro, agrupar?: string) =>
+    llamar<TendenciaIndicadores>(`/reportes/indicadores/tendencia?${consulta({ ...f, cajero: '' })}${agrupar ? `&agrupar=${agrupar}` : ''}`),
   licenciaIndicadores: () => llamar<{ modulo: string; nombre: string; parqueos: LicenciaParqueo[] }>('/reportes/indicadores/licencia'),
 };
 

@@ -24,7 +24,7 @@ export function valorIndicador(valor: number | null, unidad: string): string {
   const num = (d: number) => valor.toLocaleString('en-US', { maximumFractionDigits: d });
   switch (unidad) {
     case '%': return `${num(1)} %`;
-    case 'USD': return dinero(valor);
+    case 'USD': return valor < 0 ? `-${dinero(-valor)}` : dinero(valor);
     case 's': return `${num(0)} s`;
     case 'min': return `${num(1)} min`;
     case 'h': return `${num(1)} h`;

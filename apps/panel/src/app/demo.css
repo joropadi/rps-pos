@@ -4,9 +4,9 @@
    PICTURE: la pantalla activa (boleto, cobro, panel) es la imagen; el tiquete se dibuja al lado.
    COLOUR and TYPE: tierra #fbfbf2, tinta #13242e, mar #bfe3ee para selección, magenta #d6127e para la acción; Overpass.
    LAYOUT: barra superior con contexto, menú lateral por rol, contenido; en móvil el menú pasa arriba. */
-:root{--bg:var(--ld0);--panel:var(--ld1);--ink:var(--ld2);--mut:var(--ld3);--line:var(--ld4);--sea:var(--ld5);--acc:#d6127e;--ok:var(--ld6);--warn:var(--ld7);--bad:var(--ld8);--s1:var(--ld9);--s2:var(--ld10);--s3:var(--ld11);--s4:var(--ld12)}
-:root{color-scheme:light;--ld0:#fbfbf2;--ld1:#ffffff;--ld2:#13242e;--ld3:#5a6a72;--ld4:#dfe3dc;--ld5:#bfe3ee;--ld6:#0a7d2c;--ld7:#9a5b00;--ld8:#c0262d;--ld9:#257de0;--ld10:#f47230;--ld11:#00b894;--ld12:#f2a600;--ld13:#e6f3f7;}
-:root[data-mode=dark]{color-scheme:dark;--ld0:#0d1c24;--ld1:#13262f;--ld2:#e8eef0;--ld3:#9db0b8;--ld4:#24404c;--ld5:#17465a;--ld6:#3fc46a;--ld7:#f2a600;--ld8:#ff6b6b;--ld9:#338ced;--ld10:#e76624;--ld11:#00a888;--ld12:#d28e05;--ld13:#143845;}
+:root{--bg:var(--ld0);--panel:var(--ld1);--ink:var(--ld2);--mut:var(--ld3);--line:var(--ld4);--sea:var(--ld5);--acc:#d6127e;--ok:var(--ld6);--warn:var(--ld7);--bad:var(--ld8);--s1:var(--ld9);--s2:var(--ld10);--s3:var(--ld11);--s4:var(--ld12);--s5:var(--ld14);--s6:var(--ld15)}
+:root{color-scheme:light;--ld0:#fbfbf2;--ld1:#ffffff;--ld2:#13242e;--ld3:#5a6a72;--ld4:#dfe3dc;--ld5:#bfe3ee;--ld6:#0a7d2c;--ld7:#9a5b00;--ld8:#c0262d;--ld9:#257de0;--ld10:#f47230;--ld11:#00b894;--ld12:#f2a600;--ld13:#e6f3f7;--ld14:#8e5bd6;--ld15:#c2417a;}
+:root[data-mode=dark]{color-scheme:dark;--ld0:#0d1c24;--ld1:#13262f;--ld2:#e8eef0;--ld3:#9db0b8;--ld4:#24404c;--ld5:#17465a;--ld6:#3fc46a;--ld7:#f2a600;--ld8:#ff6b6b;--ld9:#338ced;--ld10:#e76624;--ld11:#00a888;--ld12:#d28e05;--ld13:#143845;--ld14:#9d72e6;--ld15:#d9558f;}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -221,3 +221,11 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--sea)}
 .hm div{height:20px;display:flex;align-items:center;justify-content:center;border-radius:2px;font-variant-numeric:tabular-nums}
 .hm .h{color:var(--mut);justify-content:flex-end;padding-right:6px}
 .pg{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px}
+
+/* Tablero de indicadores */
+.tb{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;margin-bottom:16px}
+.tb .card{margin:0}
+.tb h3{margin:0;font-size:14px}
+.tb .kv{display:flex;align-items:baseline;gap:8px;margin:4px 0 2px;flex-wrap:wrap}
+.tb .kv b{font-size:22px;font-weight:800}
+.tb .kv small{color:var(--mut);font-size:12.5px}

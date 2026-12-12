@@ -87,6 +87,8 @@ export const DEFINICIONES: Definicion[] = [
 
 export interface TurnoInd {
   cajero: string;
+  /** Fecha de operación (AAAA-MM-DD). */
+  fecha: string;
   diferencia: number;
   abiertoEn: number;
   cerradoEn: number;
@@ -148,7 +150,8 @@ export interface DatosIndicadores {
   cobros: { documentoId: string; monto: number }[];
   abonosActivos: { id: string }[];
   periodos: PeriodoInd[];
-  fugas: number;
+  /** Hora de entrada (ms) de cada posible fuga. */
+  fugas: number[];
   /** Momento de corte para la antigüedad de la cartera (fin del periodo). */
   ahora: number;
 }
@@ -216,7 +219,8 @@ export function calcularIndicadores(x: DatosIndicadores): Indicador[] {
   // 2 · Entrada: se cruzan las entradas con la lectura de la cámara (misma placa, hasta 10 min antes).
   const lecturasE = x.camaras.filter((l) => l.camara === 'entrada');
   const lecturasS = x.camaras.filter((l) => l.camara === 'salida');
-  const diasCamara = new Set(lecturasE.map((l) => fechaDe(l.momento)));
+  // Días con cámara: los del periodo con lecturas de entrada (las del día siguiente solo sirven para cruzar placas).
+  const diasCamara = new Set(lecturasE.map((l) => fechaDe(l.momento)).filter((f) => f >= x.desde && f <= x.hasta));
   const porPlaca = (ls: LecturaInd[]) => {
     const m = new Map<string, number[]>();
     for (const l of ls) m.set(l.placa, [...(m.get(l.placa) ?? []), l.momento]);
@@ -365,7 +369,7 @@ export function calcularIndicadores(x: DatosIndicadores): Indicador[] {
   R['MES-01'] = demora.length
     ? { valor: r1(demora.reduce((a, b) => a + b, 0) / demora.length), detalle: `${n(demora.length)} períodos cerrados` }
     : { valor: null, detalle: 'Ningún período cerrado dentro del rango.' };
-  R['MES-02'] = { valor: x.fugas, detalle: `${n(x.fugas)} casos en el control de fugas` };
+  R['MES-02'] = { valor: x.fugas.length, detalle: `${n(x.fugas.length)} casos en el control de fugas` };
   R['MES-03'] = { valor: null, detalle: 'Se mide al integrar con el sistema contable de TDW (tarea V04).' };
   const reaperturas = x.periodos.filter((p) => p.reabierto && p.periodo >= x.desde.slice(0, 7) && p.periodo <= x.hasta.slice(0, 7)).length + x.cierresDiarios.filter((c) => c.reabierto).length;
   R['MES-04'] = { valor: reaperturas, detalle: `${n(reaperturas)} reaperturas de período o de cierre diario` };
@@ -375,3 +379,100 @@ export function calcularIndicadores(x: DatosIndicadores): Indicador[] {
     return { ...def, regla: undefined, valor: r.valor, estado: evaluar(def, r.valor), detalle: r.detalle, ...(r.desglose ? { desglose: r.desglose } : {}) };
   });
 }
+
+// ---------------- tendencia (tablero gráfico) ----------------
+
+/** Indicadores que tiene sentido seguir en el tiempo por parqueo. */
+export const TENDENCIA_PARQUEO = ['ENT-01', 'ENT-02', 'ENT-03', 'SAL-01', 'SAL-02', 'SAL-03', 'SAL-04', 'SAL-05', 'SAL-06', 'CON-01', 'CAJ-01', 'CAJ-03', 'CAJ-04', 'APE-02', 'DIA-01', 'MES-02'];
+/** Indicadores que dependen de lo que hace cada cajero. */
+export const TENDENCIA_USUARIO = ['SAL-01', 'SAL-02', 'SAL-03', 'SAL-04', 'SAL-05', 'CAJ-01', 'CAJ-02', 'CAJ-03', 'CAJ-04', 'APE-02'];
+
+export type Agrupacion = 'dia' | 'semana' | 'mes';
+export interface Periodo {
+  clave: string;
+  desde: string;
+  hasta: string;
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const etiquetaPeriodo = (p: Periodo, a: Agrupacion) => {
+  const dm = (f: string) => `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
+  return a === 'mes' ? `${MESES[Number(p.desde.slice(5, 7)) - 1]} ${p.desde.slice(0, 4)}` : a === 'semana' ? `Sem. ${dm(p.desde)}` : dm(p.desde);
+};
+
+/** Agrupación de las series por cajero: un nivel más amplia, porque un cajero hace pocos turnos por día. */
+export const agrupacionUsuario = (a: Agrupacion): Agrupacion => (a === 'dia' ? 'semana' : 'mes');
+
+/** Agrupación automática: por día hasta 31 días, por semana hasta 4 meses, por mes después. */
+export const agrupacionPara = (desde: string, hasta: string): Agrupacion => {
+  const dias = fechasDelRango(desde, hasta).length;
+  return dias <= 31 ? 'dia' : dias <= 120 ? 'semana' : 'mes';
+};
+
+/** Cortes del rango: días, semanas de lunes a domingo o meses, recortados al rango. */
+export function periodos(desde: string, hasta: string, a: Agrupacion): Periodo[] {
+  const res: Periodo[] = [];
+  for (const f of fechasDelRango(desde, hasta)) {
+    const d = new Date(`${f}T00:00:00Z`);
+    const clave = a === 'dia' ? f : a === 'mes' ? f.slice(0, 7) : new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DIA_MS).toISOString().slice(0, 10);
+    const ult = res[res.length - 1];
+    if (ult && ult.clave === clave) ult.hasta = f;
+    else res.push({ clave, desde: f, hasta: f });
+  }
+  return res;
+}
+
+const enRango = (f: string, desde: string, hasta: string) => f >= desde && f <= hasta;
+
+/** Los datos de un parqueo limitados a un periodo más corto. */
+export function recortar(x: DatosIndicadores, desde: string, hasta: string): DatosIndicadores {
+  const fin = Date.parse(`${hasta}T23:59:59.999-06:00`);
+  return {
+    ...x,
+    desde,
+    hasta,
+    ventas: x.ventas.filter((v) => enRango(v.fecha, desde, hasta)),
+    turnos: x.turnos.filter((t) => enRango(t.fecha, desde, hasta)),
+    eventos: x.eventos.filter((e) => enRango(fechaDe(e.momento), desde, hasta)),
+    camaras: x.camaras.filter((l) => enRango(fechaDe(l.momento), desde, hasta) || (l.momento > fin && l.momento <= fin + DIA_MS)),
+    cierresDiarios: x.cierresDiarios.filter((c) => enRango(c.fecha, desde, hasta)),
+    alertas: x.alertas.filter((a) => enRango(fechaDe(a.creadaEn), desde, hasta)),
+    fugas: x.fugas.filter((m) => enRango(fechaDe(m), desde, hasta)),
+    ahora: Math.min(x.ahora, fin),
+  };
+}
+
+/** Los datos de un parqueo limitados a lo que hizo un cajero (sus cobros, turnos y eventos). */
+export function deUsuario(x: DatosIndicadores, usuario: string): DatosIndicadores {
+  return {
+    ...x,
+    ventas: x.ventas.filter((v) => v.cajero === usuario),
+    turnos: x.turnos.filter((t) => t.cajero === usuario),
+    eventos: x.eventos.filter((e) => e.usuario === usuario),
+    cierresDiarios: [],
+    alertas: [],
+    fugas: [],
+  };
+}
+
+export interface Tendencia {
+  /** Valor de cada indicador en cada periodo (null = sin dato o sin actividad). */
+  series: Record<string, (number | null)[]>;
+  /** Valor y estado del rango completo. */
+  actual: Record<string, { valor: number | null; estado: Estado }>;
+}
+
+export function tendencia(x: DatosIndicadores, ps: Periodo[], ids: string[]): Tendencia {
+  const series: Record<string, (number | null)[]> = Object.fromEntries(ids.map((id) => [id, []]));
+  for (const p of ps) {
+    const r = recortar(x, p.desde, p.hasta);
+    const sinActividad = !r.ventas.length && !r.turnos.length;
+    const ind = Object.fromEntries(calcularIndicadores(r).map((i) => [i.id, i.valor]));
+    for (const id of ids) series[id]!.push(sinActividad ? null : (ind[id] ?? null));
+  }
+  const actual = Object.fromEntries(calcularIndicadores(x).filter((i) => ids.includes(i.id)).map((i) => [i.id, { valor: i.valor, estado: i.estado }]));
+  return { series, actual };
+}
+
+/** Meta numérica para dibujar la línea de referencia en el gráfico. */
+export const metaNumerica = (id: string): number | null => DEFINICIONES.find((d) => d.id === id)?.regla?.valor ?? null;
