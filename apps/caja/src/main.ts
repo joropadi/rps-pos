@@ -2,7 +2,7 @@ import { HORARIO_CRUZ_ROJA, HORARIO_LA_OCTAVA } from '@rps/tarifas';
 import { Caja, type ParqueoLocal } from './caja';
 import { CentralSimulable, ClienteCentralHttp, type ClienteCentral } from './central';
 import { abrirDb, respaldar } from './db';
-import { ImpresoraArchivo, ImpresoraTcp, type Impresora } from './impresora';
+import { ImpresoraArchivo, ImpresoraDispositivo, ImpresoraTcp, type Impresora } from './impresora';
 import { crearServidor } from './servidor';
 import { leerUsuarios } from './usuarios';
 
@@ -41,6 +41,7 @@ function crearImpresora(destino: string): Impresora {
     const [host, puerto] = destino.slice(6).split(':');
     return new ImpresoraTcp(host!, Number(puerto ?? 9100));
   }
+  if (destino.startsWith('dispositivo:')) return new ImpresoraDispositivo(destino.slice('dispositivo:'.length));
   return new ImpresoraArchivo(destino.replace(/^archivo:/, ''));
 }
 

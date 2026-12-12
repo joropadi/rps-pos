@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { Socket } from 'node:net';
 import type { Tiquete } from './tiquetes';
 
@@ -56,5 +56,18 @@ export class ImpresoraArchivo implements Impresora {
 
   async imprimir(t: Tiquete): Promise<void> {
     appendFileSync(this.ruta, `${t.texto}\n${t.qr ? `[QR] ${t.qr}\n` : ''}${'='.repeat(48)}\n`);
+  }
+}
+
+/**
+ * Impresora conectada a la PC de la caja, en ESC/POS crudo:
+ * - Windows: impresora compartida (`\\localhost\TM-T20`) o puerto COM del driver virtual de Epson (`\\.\COM3`).
+ * - Linux: dispositivo USB (`/dev/usb/lp0`).
+ */
+export class ImpresoraDispositivo implements Impresora {
+  constructor(private readonly ruta: string) {}
+
+  async imprimir(t: Tiquete, opciones?: { abrirGaveta?: boolean }): Promise<void> {
+    writeFileSync(this.ruta, aEscPos(t, opciones));
   }
 }

@@ -13,11 +13,11 @@ Servicio en Python que lee una cámara, reconoce la placa y la envía a la caja 
 ## Probar en la laptop
 
 1. Abra la demo (`scripts/Iniciar demo RPS.command`).
-2. Doble clic en `scripts/Iniciar cámara de placas.command` (o `./scripts/iniciar-camara.sh`). La primera vez instala uv, Python 3.12 y los modelos (1 a 3 minutos).
+2. Windows: doble clic en `scripts\Iniciar camara de placas.cmd`. macOS: `scripts/Iniciar cámara de placas.command`. Desde la terminal en cualquiera: `node scripts/iniciar-camara.mjs`. La primera vez instala uv, Python 3.12 y los modelos (1 a 3 minutos).
 3. Se abre http://127.0.0.1:8090: presione **Activar cámara** y permita el acceso. Si la Mac tiene varias cámaras (por ejemplo el iPhone), elija la de la laptop en la lista.
 4. En la caja (alopez / 1234), abra la caja y vaya a "Boleto de entrada". Muestre a la cámara una placa (impresa o en la pantalla del teléfono): la placa se llena sola con el tipo asignado.
 
-Opciones: `--camara salida`, `--caja http://127.0.0.1:8081` (Cruz Roja), `--fuente 0` o `--fuente 1` (cámara leída por Python, no por el navegador), `--fuente rtsp://…` (cámara IP del parqueo), `--imagen foto.jpg --anotada salida.jpg` (prueba con una foto), `--sin-enviar`.
+Opciones (después de `node scripts/iniciar-camara.mjs`): `--camara salida`, `--caja http://127.0.0.1:8081` (Cruz Roja), `--fuente 0` o `--fuente 1` (cámara leída por Python, no por el navegador), `--fuente rtsp://…` (cámara IP del parqueo), `--imagen foto.jpg --anotada salida.jpg` (prueba con una foto), `--sin-enviar`.
 
 ## Producción
 

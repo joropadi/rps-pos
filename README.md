@@ -33,7 +33,17 @@ Requiere Node.js 22.13 o superior (la caja usa el SQLite integrado de Node).
 
 ## Probar todo en una computadora, sin Docker
 
-La forma rápida: `./scripts/iniciar-demo.sh` (en macOS, doble clic en `scripts/Iniciar demo RPS.command`). Instala, compila y arranca la API central, la caja y el panel, y abre el navegador.
+La forma rápida funciona igual en Windows, macOS y Linux; solo necesita Node.js 22.13 o superior:
+
+| Sistema | Demo (central, panel y dos cajas) | Cámara de placas |
+| --- | --- | --- |
+| Windows | Doble clic en `scripts\Iniciar demo RPS.cmd` | Doble clic en `scripts\Iniciar camara de placas.cmd` |
+| macOS | Doble clic en `scripts/Iniciar demo RPS.command` | Doble clic en `scripts/Iniciar cámara de placas.command` |
+| Cualquiera, desde la terminal | `node scripts/iniciar-demo.mjs` | `node scripts/iniciar-camara.mjs` |
+
+La demo instala, compila, arranca la API central, las cajas y el panel, y abre el navegador. `node scripts/iniciar-demo.mjs --prueba` arranca todo, verifica que responde y se detiene. La cámara instala su propio Python 3.12 con uv; no hace falta tener Python. El CI prueba los dos lanzadores en Windows, macOS y Linux.
+
+En producción con Windows, la impresora TM-T20 por USB se configura con `IMPRESORA=dispositivo:\\localhost\TM-T20` (impresora compartida) o `dispositivo:\\.\COM3` (puerto del driver virtual de Epson); en Linux, `dispositivo:/dev/usb/lp0`; por red, `tcp://IP:9100`.
 
 Paso a paso:
 

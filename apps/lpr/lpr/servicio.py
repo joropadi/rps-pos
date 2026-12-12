@@ -210,7 +210,8 @@ class Vista:
 
 def abrir_fuente(fuente: str):
     if fuente.isdigit():
-        backend = cv2.CAP_AVFOUNDATION if platform.system() == "Darwin" else cv2.CAP_ANY
+        sistema = platform.system()
+        backend = cv2.CAP_AVFOUNDATION if sistema == "Darwin" else cv2.CAP_DSHOW if sistema == "Windows" else cv2.CAP_ANY
         cap = cv2.VideoCapture(int(fuente), backend)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
@@ -279,7 +280,7 @@ def main(argv=None) -> int:
     url = f"http://127.0.0.1:{a.puerto}"
 
     if a.fuente == "navegador":
-        print(f"Listo. Abra {url} en Chrome o Safari y presione «Activar cámara». Ctrl+C para salir.", flush=True)
+        print(f"Listo. Abra {url} en Chrome, Edge o Safari y presione «Activar cámara». Ctrl+C para salir.", flush=True)
         try:
             vista.iniciar(bloquear=True)
         except KeyboardInterrupt:
@@ -289,8 +290,8 @@ def main(argv=None) -> int:
     vista.iniciar()
     cap = abrir_con_espera(a.fuente)
     if cap is None:
-        print("No se pudo abrir la cámara. Use la cámara del navegador (sin --fuente) o, en Mac, dé permiso a Terminal en"
-              " Configuración del Sistema > Privacidad y seguridad > Cámara.")
+        print("No se pudo abrir la cámara. Use la cámara del navegador (sin --fuente). En Mac, dé permiso a Terminal en"
+              " Configuración del Sistema > Privacidad y seguridad > Cámara; en Windows, en Configuración > Privacidad > Cámara.")
         return 2
     print(f"Leyendo placas de la cámara {a.fuente} ({a.camara}). Vista previa: {url}  ·  Ctrl+C para salir", flush=True)
     fallos = 0

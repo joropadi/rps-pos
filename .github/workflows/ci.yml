@@ -20,6 +20,7 @@ jobs:
           node-version: '22.13'
           cache: npm
       - run: npm ci
+      - run: npm run build -w packages/tarifas
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -27,3 +28,39 @@ jobs:
         run: docker build -f apps/central/Dockerfile -t rps-central .
       - name: Construir imagen del panel
         run: docker build -f apps/panel/Dockerfile -t rps-panel .
+
+  # La demo y el lector de placas deben funcionar igual en Windows, macOS y Linux.
+  demo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+          cache: npm
+      - name: Demo completa (instala, compila, arranca central, cajas y panel, y verifica)
+        run: node scripts/iniciar-demo.mjs --prueba
+      - name: Pruebas automáticas
+        run: npm test
+      - name: Lector de placas con una foto de prueba (instala Python con uv)
+        run: |
+          node scripts/iniciar-camara.mjs --imagen tests/placa-prueba.jpg | tee placa.txt
+          grep -q '"placa": "P512873"' placa.txt
+      - name: Pruebas del lector de placas
+        working-directory: apps/lpr
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=../../.demo/lpr-venv/Scripts/python.exe; else PY=../../.demo/lpr-venv/bin/python; fi
+          ~/.local/bin/uv pip install --python "$PY" pytest || uv pip install --python "$PY" pytest
+          "$PY" -m pytest -q tests
+      - name: Registros si algo falla
+        if: failure()
+        run: tail -n 60 .demo/logs/*.log || true
