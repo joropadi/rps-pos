@@ -203,7 +203,7 @@ export interface TendenciaIndicadores {
     parqueoTendencia: SerieTendencia | null;
     capacidad: number | null;
     ventas: VentasPeriodo | null;
-    porHora: { diasOperados: number; ventas: number[]; entradas: number[]; ocupacion: number[] } | null;
+    porHora: { diasOperados: number; ventas: number[]; entradas: number[]; ocupacion: number[]; ventasSemana: number[][]; ocupacionSemana: number[][] } | null;
     usuarios: (SerieTendencia & { usuario: string; documentos: number; ventas: VentasPeriodo })[] | null;
   })[];
 }

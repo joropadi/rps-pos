@@ -152,6 +152,10 @@ describe('tendencia de indicadores', () => {
     expect(h.entradas[8]).toBe(3);
     expect(h.ventas[10]).toBe(12);
     expect([h.ocupacion[7], h.ocupacion[8], h.ocupacion[9], h.ocupacion[10]]).toEqual([0, 3, 3, 0]);
+    // 10 dic 2026 es jueves (4): el mapa de calor promedia solo los jueves operados.
+    expect(h.ocupacionSemana[4]![8]).toBe(3);
+    expect(h.ventasSemana[4]![10]).toBe(12);
+    expect(h.ocupacionSemana[3]![8]).toBe(0);
   });
 
   it('ordena los indicadores del tablero por proceso', () => {

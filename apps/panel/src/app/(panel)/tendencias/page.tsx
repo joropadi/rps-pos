@@ -1,9 +1,10 @@
 import { exigir } from '@/lib/acceso';
 import { coloresParqueos, intentar, reporte, type DefTendencia, type SerieTendencia } from '@/lib/central';
-import { dinero, entero, ESTADOS_INDICADOR, valorIndicador } from '@/lib/formato';
+import { dinero, DOW, entero, ESTADOS_INDICADOR, valorIndicador } from '@/lib/formato';
 import { leerFiltro } from '@/lib/periodo';
 import { Grafico, SelectParametro, type Serie } from '../../componentes';
 import { Aviso, Encabezado } from '../encabezado';
+import { MapaCalor } from '../mapa-calor';
 
 const COLORES = ['s1', 's2', 's3', 's4', 's5', 's6'] as const;
 const MAX_USUARIOS = 6;
@@ -99,8 +100,10 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
         const fin = Math.max(ini, activas.lastIndexOf(true));
         const horas = Array.from({ length: fin - ini + 1 }, (_, i) => ini + i);
         const hl = horas.map((x) => `${x}:00`);
-        const pico = horas.reduce((a, x) => (h.ocupacion[x]! > h.ocupacion[a]! ? x : a), ini);
-        const picoVentas = horas.reduce((a, x) => (h.ventas[x]! > h.ventas[a]! ? x : a), ini);
+        // Celda más alta de cada mapa de calor (día de la semana y hora).
+        const maxCelda = (m: number[][]) => m.flatMap((fila, d) => fila.map((val, hh) => ({ d, hh, val }))).reduce((a, b) => (b.val > a.val ? b : a), { d: 0, hh: 0, val: 0 });
+        const picoOcc = maxCelda(h.ocupacionSemana);
+        const picoVen = maxCelda(h.ventasSemana);
         const v = p.ventas;
         return (
           <section key={p.parqueo.id} style={{ marginBottom: 28 }}>
@@ -115,14 +118,38 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
               <Cifra titulo="Cobros (tiquetes facturados)" valor={entero(v.actual.documentos)} nota={`${entero(v.actual.diasOperados ? Math.round(v.actual.documentos / v.actual.diasOperados) : 0)} por día operado`}>
                 <Grafico tipo="line" formato="numero" unidad="n" etiquetas={etiquetas} series={[{ nombre: 'Cobros', color: c, valores: v.series.documentos }]} alto={190} />
               </Cifra>
-              <Cifra titulo="Ventas por hora del día" valor={`${picoVentas}:00`} nota={`hora de más venta; promedio por día operado (${h.diasOperados} días)`}>
-                <Grafico tipo="bar" formato="dinero" unidad="USD" etiquetas={hl} series={[{ nombre: 'Ventas', color: c, valores: horas.map((x) => h.ventas[x]!) }]} alto={190} />
-              </Cifra>
               <Cifra titulo="Entradas por hora del día" valor={entero(Math.round(horas.reduce((a, x) => a + h.entradas[x]!, 0)))} nota="entradas por día operado, en promedio">
                 <Grafico tipo="bar" formato="numero" unidad="n" etiquetas={hl} series={[{ nombre: 'Entradas', color: c, valores: horas.map((x) => h.entradas[x]!) }]} alto={190} />
               </Cifra>
-              <Cifra titulo="Ocupación promedio por hora" valor={`${h.ocupacion[pico]} a las ${pico}:00`} nota={`vehículos dentro en la hora pico; capacidad ${p.capacidad}`}>
-                <Grafico tipo="line" formato="numero" unidad="n" meta={p.capacidad} etiquetaMeta="Capacidad" etiquetas={hl} series={[{ nombre: 'Vehículos dentro', color: c, valores: horas.map((x) => h.ocupacion[x]!) }]} alto={190} />
+            </div>
+            <div className="tb" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(420px,1fr))' }}>
+              <Cifra
+                titulo="Ocupación por día y hora"
+                valor={`${Math.round(picoOcc.val)} vehículos`}
+                nota={`pico promedio ${DOW[picoOcc.d]} ${picoOcc.hh}:00 (${p.capacidad ? Math.round((picoOcc.val / p.capacidad) * 100) : 0} % de ${p.capacidad} espacios). El color llega al máximo con el parqueo lleno.`}
+              >
+                <MapaCalor
+                  valores={h.ocupacionSemana}
+                  horas={horas}
+                  color={c}
+                  escala={p.capacidad ?? 0}
+                  texto={(x) => (x >= 0.5 ? String(Math.round(x)) : '')}
+                  titulo={(dd, hh, x) => `${dd} ${hh} · ${Math.round(x)} vehículos${p.capacidad ? ` (${Math.round((x / p.capacidad) * 100)} %)` : ''}`}
+                />
+              </Cifra>
+              <Cifra
+                titulo="Ventas por día y hora (US$)"
+                valor={dinero(picoVen.val)}
+                nota={`hora de más venta en promedio: ${DOW[picoVen.d]} ${picoVen.hh}:00. Por la hora del cobro.`}
+              >
+                <MapaCalor
+                  valores={h.ventasSemana}
+                  horas={horas}
+                  color={c}
+                  escala={picoVen.val}
+                  texto={(x) => (x >= 0.5 ? String(Math.round(x)) : '')}
+                  titulo={(dd, hh, x) => `${dd} ${hh} · ${dinero(x)} en promedio`}
+                />
               </Cifra>
             </div>
 

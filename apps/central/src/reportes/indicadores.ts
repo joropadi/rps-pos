@@ -499,16 +499,39 @@ export function ventasPorPeriodo(x: DatosIndicadores, ps: Periodo[]) {
  */
 export function porHora(x: DatosIndicadores) {
   const v = x.ventas.filter((f) => f.parqueoId === x.parqueoId && !f.anulada);
-  const dias = new Set(v.map((f) => f.fecha)).size;
+  const fechas = new Set(v.map((f) => f.fecha));
+  const dias = fechas.size;
+  // Días operados de cada día de la semana (0 = domingo), para promediar el mapa de calor.
+  const diasSemana = Array(7).fill(0) as number[];
+  for (const f of fechas) diasSemana[new Date(`${f}T12:00:00Z`).getUTCDay()]!++;
   const ventas = Array(24).fill(0) as number[];
   const entradas = Array(24).fill(0) as number[];
   const dentro = Array(24).fill(0) as number[];
-  const hora = (ms: number) => new Date(ms + OFFSET_MS).getUTCHours();
+  const ventasSemana = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
+  const dentroSemana = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
+  const local = (ms: number) => {
+    const d = new Date(ms + OFFSET_MS);
+    return { dia: d.getUTCDay(), hora: d.getUTCHours() };
+  };
   for (const f of v) {
-    ventas[hora(f.salida)]! += f.total;
-    entradas[hora(f.entrada)]!++;
-    for (let t = f.entrada - (f.entrada % 3_600_000); t < f.salida && t - f.entrada < 72 * 3_600_000; t += 3_600_000) dentro[hora(t)]!++;
+    const s = local(f.salida);
+    ventas[s.hora]! += f.total;
+    ventasSemana[s.dia]![s.hora]! += f.total;
+    entradas[local(f.entrada).hora]!++;
+    for (let t = f.entrada - (f.entrada % 3_600_000); t < f.salida && t - f.entrada < 72 * 3_600_000; t += 3_600_000) {
+      const l = local(t);
+      dentro[l.hora]!++;
+      dentroSemana[l.dia]![l.hora]!++;
+    }
   }
-  const prom = (a: number[], d: number) => a.map((n) => (dias ? Math.round((n / dias) * 10 ** d) / 10 ** d : 0));
-  return { diasOperados: dias, ventas: prom(ventas, 2), entradas: prom(entradas, 1), ocupacion: prom(dentro, 1) };
+  const prom = (a: number[], d: number, n = dias) => a.map((k) => (n ? Math.round((k / n) * 10 ** d) / 10 ** d : 0));
+  return {
+    diasOperados: dias,
+    ventas: prom(ventas, 2),
+    entradas: prom(entradas, 1),
+    ocupacion: prom(dentro, 1),
+    /** Promedio por día de la semana (0 = domingo) y hora, sobre los días operados de ese día. */
+    ventasSemana: ventasSemana.map((fila, d) => prom(fila, 2, diasSemana[d])),
+    ocupacionSemana: dentroSemana.map((fila, d) => prom(fila, 1, diasSemana[d])),
+  };
 }
