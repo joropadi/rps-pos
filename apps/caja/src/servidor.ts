@@ -1,4 +1,4 @@
-import type { Lector } from './lector';
+import { escucha, ipLocal, type Lector } from './lector';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -167,6 +167,16 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     return res.json({ ok: true });
   });
 
+  let ultimoQr: { numero: string; placa: string; momento: number } | null = null;
+  /** El lector de QR (apps/lpr --qr) envía cada QR leído; se verifica la firma y que el boleto siga dentro. */
+  r.post('/qr/evento', (req, res) => {
+    if (!iguales(String(req.header('x-camara-token') ?? ''), o.tokenCamara)) return res.status(401).json({ mensaje: 'Token inválido' });
+    const numero = caja.verificarQr(String(req.body.qr ?? ''));
+    const b = caja.vehiculosDentro(numero).find((x) => x.numero === numero);
+    if (!b) throw new ErrorCaja('BOLETO_CERRADO', `El boleto ${numero} ya no está dentro (cobrado, anulado o depurado).`);
+    ultimoQr = { numero, placa: b.placa, momento: Date.now() };
+    return res.json({ numero, placa: b.placa });
+  });
   // Todo lo demás requiere sesión.
   r.use((req: ReqSesion, res, next) => {
     const u = sesionDe(req);
@@ -352,6 +362,31 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
     } catch {
       res.status(503).json({ mensaje: 'El lector de placas no responde. Abra «Iniciar cámara de placas» en esta computadora.' });
     }
+  });
+
+  // ---------- QR del boleto leído con el celular ----------
+  // ---------- QR del boleto: estado del lector del celular y último QR leído ----------
+  r.get('/qr/ultimo', (_req, res) => res.json(ultimoQr && Date.now() - ultimoQr.momento < 60_000 ? ultimoQr : null));
+  const estadoQr = async () => {
+    const puerto = o.lector?.puertoQr ?? null;
+    const activo = puerto ? await escucha(puerto) : false;
+    const url = puerto ? `https://${await ipLocal()}:${puerto}` : null;
+    return {
+      disponible: Boolean(o.lector?.disponible),
+      activo,
+      iniciando: Boolean(o.lector?.iniciando('qr')) && !activo,
+      url,
+      qrSvg: url && activo ? await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) : null,
+    };
+  };
+  r.get('/qr/celular', async (_req, res) => res.json(await estadoQr()));
+  r.post('/qr/celular', async (req: ReqSesion, res) => {
+    if (!o.lector?.disponible) throw new ErrorCaja('LECTOR', 'Esta caja no tiene configurado el lector (LPR_LANZADOR).');
+    if (!(await escucha(o.lector.puertoQr))) {
+      o.lector.iniciarQr();
+      caja.bitacora(req.usuario!.nombre, 'Inicio del lector de QR con el celular');
+    }
+    res.json(await estadoQr());
   });
 
   r.get('/camara/:camara', (req, res) => {

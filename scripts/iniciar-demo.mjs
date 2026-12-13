@@ -159,13 +159,13 @@ caja('caja', 8080, {
   PARQUEO: 'octava', CAJA_ID: 'octava-1', CAJA_CLAVE: 'local-octava', SECRETO_QR: 'demo-secreto',
   CAJA_USUARIOS: readFileSync(cajaUs, 'utf8'),
   DB_RUTA: join(DEMO, 'caja.sqlite'), IMPRESORA: `archivo:${join(DEMO, 'impresiones.txt')}`, RESPALDOS_DIR: join(DEMO, 'respaldos'),
-  LPR_PUERTO: '8090', LPR_LOG: join(DEMO, 'logs', 'camara.log'),
+  LPR_PUERTO: '8090', LPR_QR_PUERTO: '8094', LPR_LOG: join(DEMO, 'logs', 'camara.log'),
 });
 // Segunda caja: Cruz Roja. José Rivas (jrivas) puede entrar a las dos.
 caja('caja-cruzroja', 8081, {
   PARQUEO: 'cruzroja', CAJA_ID: 'cruzroja-1', CAJA_CLAVE: 'local-cruz', SECRETO_QR: 'demo-secreto-cruz',
   DB_RUTA: join(DEMO, 'caja-cruzroja.sqlite'), IMPRESORA: `archivo:${join(DEMO, 'impresiones-cruzroja.txt')}`, RESPALDOS_DIR: join(DEMO, 'respaldos-cruzroja'),
-  LPR_PUERTO: '8092', LPR_LOG: join(DEMO, 'logs', 'camara-cruzroja.log'),
+  LPR_PUERTO: '8092', LPR_QR_PUERTO: '8095', LPR_LOG: join(DEMO, 'logs', 'camara-cruzroja.log'),
 });
 iniciar('panel', [join(RAIZ, STANDALONE, 'server.js')], RAIZ, {
   PORT: '3001', HOSTNAME: '127.0.0.1', CENTRAL_URL: 'http://127.0.0.1:3000', CENTRAL_ADMIN_KEY: 'local-admin',

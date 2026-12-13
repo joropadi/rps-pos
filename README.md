@@ -47,6 +47,8 @@ La pantalla **Boleto de entrada** de la caja trae el **visor de la cámara** y e
 
 Para probar la lectura de placas con la cámara del celular (misma red Wi-Fi): `Iniciar cámara en el celular.command` en Mac, `Iniciar camara en el celular.cmd` en Windows o `node scripts/iniciar-camara.mjs --celular`; escanee el código QR que aparece (detalles en `apps/lpr/README.md`).
 
+Lector del QR del boleto con el celular: en la caja, **Salida y cobro › Leer QR con el celular** (también aparece solo al leer o simular la placa de salida). La caja inicia el lector (`node scripts/iniciar-camara.mjs --qr --celular`, puerto 8094 en La Octava y 8095 en Cruz Roja) y muestra un código para abrir la página en el celular; cada QR leído abre ese boleto en la caja, y si no coincide con la placa leída por la cámara de salida, la caja lo advierte.
+
 En producción con Windows, la impresora TM-T20 por USB se configura con `IMPRESORA=dispositivo:\\localhost\TM-T20` (impresora compartida) o `dispositivo:\\.\COM3` (puerto del driver virtual de Epson); en Linux, `dispositivo:/dev/usb/lp0`; por red, `tcp://IP:9100`.
 
 Paso a paso:

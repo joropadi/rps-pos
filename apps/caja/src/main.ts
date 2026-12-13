@@ -84,6 +84,8 @@ async function iniciar() {
     tokenCamara,
     claveCamara: process.env.CAMARA_CLAVE,
     log: process.env.LPR_LOG,
+    // Lector del QR del boleto con el celular; por omisión el puerto del lector de entrada + 4.
+    puertoQr: process.env.LPR_QR_PUERTO ? Number(process.env.LPR_QR_PUERTO) : undefined,
   });
   const app = crearServidor(caja, crearImpresora(process.env.IMPRESORA ?? 'archivo:./impresiones.txt'), {
     tokenCamara,

@@ -279,8 +279,14 @@ def main(argv=None) -> int:
     ap.add_argument("--sin-enviar", action="store_true", help="no envía las lecturas a la caja")
     ap.add_argument("--celular", action="store_true",
                     help="permite abrir la página desde un celular en la misma red Wi-Fi (HTTPS con certificado propio)")
+    ap.add_argument("--qr", action="store_true",
+                    help="lector del QR del boleto (sin modelos de placas): la caja abre el boleto leído en Salida y cobro")
     a = ap.parse_args(argv)
 
+    if a.qr:
+        from .qr import main as main_qr
+
+        return main_qr(a)
     print(f"Cargando modelos {DETECTOR} + {OCR}...")
     alpr = cargar_alpr()
     if a.imagen:

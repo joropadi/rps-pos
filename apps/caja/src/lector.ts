@@ -1,4 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { createConnection } from 'node:net';
 import { appendFileSync, existsSync } from 'node:fs';
 
 /** Configuración de una cámara de placas, como llega de la central en los catálogos. */
@@ -26,6 +28,8 @@ export interface OpcionesLector {
   claveCamara?: string;
   /** Archivo donde se guarda la salida del lector. */
   log?: string;
+  /** Puerto del lector de QR del boleto con el celular (HTTPS en la red local). */
+  puertoQr?: number;
 }
 
 export const puertoDe = (base: number, carril: CamaraCaja['carril']) => (carril === 'salida' ? base + 1 : base);
@@ -93,6 +97,31 @@ export class Lector {
     return res;
   }
 
+  get puertoQr(): number {
+    return this.o.puertoQr ?? this.o.puertoBase + 4;
+  }
+
+  /** Lector del QR del boleto desde el celular: página HTTPS en la red local que envía cada QR leído a esta caja. */
+  iniciarQr(): { puerto: number } {
+    if (!this.disponible) throw new Error('Esta caja no tiene configurado el lector (LPR_LANZADOR).');
+    const puerto = this.puertoQr;
+    if (this.iniciando('qr')) return { puerto };
+    const hijo = spawn(process.execPath, [this.o.script!, '--sin-abrir', '--qr', '--celular'], {
+      env: { ...process.env, LPR_PUERTO: String(puerto), CAJA_URL: this.o.urlCaja, TOKEN_CAMARA: this.o.tokenCamara },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const escribir = (d: Buffer) => {
+      if (this.o.log) appendFileSync(this.o.log, d);
+    };
+    hijo.stdout?.on('data', escribir);
+    hijo.stderr?.on('data', escribir);
+    hijo.on('exit', () => this.procesos.delete('qr'));
+    hijo.on('error', () => this.procesos.delete('qr'));
+    this.procesos.set('qr', hijo);
+    return { puerto };
+  }
+
   detener(): void {
     for (const p of this.procesos.values()) {
       try {
@@ -103,4 +132,35 @@ export class Lector {
     }
     this.procesos.clear();
   }
+}
+
+/** ¿Hay un servicio escuchando en ese puerto de esta computadora? */
+export function escucha(puerto: number): Promise<boolean> {
+  return new Promise((ok) => {
+    const s = createConnection({ host: '127.0.0.1', port: puerto }, () => {
+      s.end();
+      ok(true);
+    });
+    s.setTimeout(800, () => {
+      s.destroy();
+      ok(false);
+    });
+    s.on('error', () => ok(false));
+  });
+}
+
+/** IP de esta computadora en la red local (la que usa el celular); no envía datos, solo elige la ruta. */
+export function ipLocal(): Promise<string> {
+  return new Promise((ok) => {
+    const s = createSocket('udp4');
+    s.on('error', () => {
+      s.close();
+      ok('127.0.0.1');
+    });
+    s.connect(1, '10.255.255.255', () => {
+      const ip = s.address().address;
+      s.close();
+      ok(ip || '127.0.0.1');
+    });
+  });
 }

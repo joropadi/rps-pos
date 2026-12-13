@@ -132,6 +132,20 @@ describe('servidor local de caja', () => {
     expect(r.body.placa).toBe('P1');
   });
 
+  it('recibe el QR del boleto leído con el celular y lo entrega a la pantalla de salida', async () => {
+    await entrar();
+    await agente.post('/api/turno/abrir').send({ fondo: 25 }).expect(200);
+    const b = await agente.post('/api/boletos').send({ placa: 'P654321', tipo: 'liviano' }).expect(200);
+    expect((await agente.get('/api/qr/ultimo').expect(200)).body).toBeNull();
+    await request(app).post('/api/qr/evento').send({ qr: b.body.qr }).expect(401);
+    await request(app).post('/api/qr/evento').set('x-camara-token', 'tok').send({ qr: 'x.y.z' }).expect(400);
+    const r = await request(app).post('/api/qr/evento').set('x-camara-token', 'tok').send({ qr: b.body.qr }).expect(200);
+    expect(r.body).toEqual({ numero: b.body.boleto.numero, placa: 'P654321' });
+    expect((await agente.get('/api/qr/ultimo').expect(200)).body).toMatchObject({ numero: b.body.boleto.numero, placa: 'P654321' });
+    // Sin lector configurado la caja lo dice en lugar de fallar.
+    expect((await agente.get('/api/qr/celular').expect(200)).body).toMatchObject({ disponible: false, activo: false });
+  });
+
   it('respalda la base local y conserva solo los últimos días', () => {
     const db = abrirDb(':memory:');
     const dir = mkdtempSync(join(tmpdir(), 'rps-'));
