@@ -35,15 +35,24 @@ export class ReglasRepository {
 
   async convenios(): Promise<Convenio[]> {
     const r = await this.pool.query('SELECT * FROM convenios ORDER BY nombre');
-    return r.rows.map((x) => ({ id: String(x.id), nombre: String(x.nombre), tipo: x.tipo, valor: Number(x.valor), parqueos: lista(x.parqueos), activo: Boolean(x.activo) }));
+    return r.rows.map((x) => ({
+      id: String(x.id),
+      nombre: String(x.nombre),
+      tipo: x.tipo,
+      valor: Number(x.valor),
+      parqueos: lista(x.parqueos),
+      activo: Boolean(x.activo),
+      desde: x.vigente_desde ? fecha(x.vigente_desde) : null,
+      hasta: x.vigente_hasta ? fecha(x.vigente_hasta) : null,
+    }));
   }
 
   async guardarConvenio(c: Omit<Convenio, 'id'> & { id?: string }): Promise<Convenio> {
     const id = c.id ?? randomUUID();
     const existe = c.id ? (await this.pool.query('SELECT 1 FROM convenios WHERE id = $1', [c.id])).rows.length > 0 : false;
-    const v = [id, c.nombre.trim(), c.tipo, c.valor, guardarLista(c.parqueos), c.activo];
-    if (existe) await this.pool.query('UPDATE convenios SET nombre=$2, tipo=$3, valor=$4, parqueos=$5, activo=$6 WHERE id=$1', v);
-    else await this.pool.query('INSERT INTO convenios (id, nombre, tipo, valor, parqueos, activo) VALUES ($1,$2,$3,$4,$5,$6)', v);
+    const v = [id, c.nombre.trim(), c.tipo, c.valor, guardarLista(c.parqueos), c.activo, c.desde ?? null, c.hasta ?? null];
+    if (existe) await this.pool.query('UPDATE convenios SET nombre=$2, tipo=$3, valor=$4, parqueos=$5, activo=$6, vigente_desde=$7, vigente_hasta=$8 WHERE id=$1', v);
+    else await this.pool.query('INSERT INTO convenios (id, nombre, tipo, valor, parqueos, activo, vigente_desde, vigente_hasta) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', v);
     return (await this.convenios()).find((x) => x.id === id)!;
   }
 
@@ -113,14 +122,25 @@ export class ReglasRepository {
       .flatMap((a) => a.placas.map((placa) => ({ placa, cliente: a.cliente ?? '', hasta: a.hasta })));
   }
 
+  /** Placas de abonos que vencieron en los últimos 60 días y no siguen abonadas: la caja avisa al cobrarles. */
+  async placasAbonoVencido(parqueoId: string, vigentes: Set<string>): Promise<{ placa: string; cliente: string; hasta: string }[]> {
+    const hoy = hoyLocal();
+    const desde = new Date(Date.parse(`${hoy}T12:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 10);
+    return (await this.abonos())
+      .filter((a) => a.hasta < hoy && a.hasta >= desde && aplicaEn(a.parqueos, parqueoId))
+      .flatMap((a) => a.placas.filter((p) => !vigentes.has(p.toUpperCase())).map((placa) => ({ placa, cliente: a.cliente ?? '', hasta: a.hasta })));
+  }
+
   /** Lo que la caja necesita para cobrar sin internet en un parqueo. */
   async paraCaja(parqueoId: string) {
     const limite = Date.now() - 2 * 86_400_000;
     const [convenios, eventos, abonados] = await Promise.all([this.convenios(), this.eventos(), this.placasAbonadas(parqueoId)]);
     return {
-      convenios: convenios.filter((c) => c.activo && aplicaEn(c.parqueos, parqueoId)),
+      // Van también los que empiezan en los próximos días: la caja decide por fecha aunque esté sin internet.
+      convenios: convenios.filter((c) => c.activo && aplicaEn(c.parqueos, parqueoId) && (!c.hasta || c.hasta >= hoyLocal())),
       eventos: eventos.filter((e) => e.activo && aplicaEn(e.parqueos, parqueoId) && new Date(e.hasta).getTime() > limite).map(({ creadoPor: _c, ...e }) => e),
       abonados,
+      abonadosVencidos: await this.placasAbonoVencido(parqueoId, new Set(abonados.map((a) => a.placa.toUpperCase()))),
     };
   }
 }

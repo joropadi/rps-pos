@@ -221,6 +221,15 @@ describe('operación diaria de la caja', () => {
     expect(k).toMatchObject({ documentos: 0, totalC: 0, anuladas: { cantidad: 1, totalC: 200 }, devolucionesC: 200, esperadoC: 2500 });
   });
 
+  it('al anular con el vehículo ya fuera cierra el boleto y la placa puede volver a entrar', async () => {
+    caja.abrirTurno('Ana López', 25);
+    const n = await entrarYSalir('P400002');
+    const { venta } = await caja.cobrar(n, { recibido: 2 });
+    await caja.anularVenta(venta.id, { motivo: 'Cobro duplicado', autorizadoPor: 'Sara', devolucion: true, vehiculoSalio: true, usuario: 'Ana' });
+    expect(caja.vehiculosDentro().map((b) => b.numero)).not.toContain(n);
+    expect(caja.emitirBoleto({ placa: 'P400002', tipo: 'liviano' }).boleto.placa).toBe('P400002');
+  });
+
   it('no anula un DTE que sigue en contingencia', async () => {
     caja.abrirTurno('Ana López', 25);
     central.enLinea = false;

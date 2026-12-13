@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS ventas (
 );
 CREATE INDEX IF NOT EXISTS ventas_turno ON ventas (turno_id);
 CREATE INDEX IF NOT EXISTS ventas_pendientes ON ventas (sincronizada, dte_estado);
+-- La cola de contingencia se consulta en cada refresco de la caja: sin este índice recorre todas las ventas del año.
+CREATE INDEX IF NOT EXISTS ventas_estado_dte ON ventas (dte_estado, creada_en);
 CREATE TABLE IF NOT EXISTS bitacora (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   momento TEXT NOT NULL,

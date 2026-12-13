@@ -91,9 +91,9 @@ export class VentasRepository {
     const r = await this.pool.query(
       `UPDATE ventas SET dte_numero_control = $2, dte_codigo_generacion = $3, dte_sello = $4, dte_estado = $5,
          emitida_en_contingencia = (emitida_en_contingencia OR $6),
-         transmitida_en = CASE WHEN (emitida_en_contingencia OR $6) AND $5 = 'sellado' THEN NOW() ELSE transmitida_en END
+         transmitida_en = CASE WHEN (emitida_en_contingencia OR $6) AND $5 = 'sellado' THEN $7::timestamptz ELSE transmitida_en END
        WHERE id = $1`,
-      [id, dte.numeroControl, dte.codigoGeneracion, dte.sello, dte.estado, emitidaEnContingencia],
+      [id, dte.numeroControl, dte.codigoGeneracion, dte.sello, dte.estado, emitidaEnContingencia, new Date().toISOString()],
     );
     return Boolean(r.rowCount);
   }
@@ -115,7 +115,7 @@ export class VentasRepository {
               SUM(CASE WHEN observada THEN 1 ELSE 0 END) AS observadas,
               SUM(CASE WHEN dte_estado = 'contingencia' THEN 1 ELSE 0 END) AS contingencia
          FROM ventas
-        WHERE fecha_operacion BETWEEN $1 AND $2 ${filtro}
+        WHERE fecha_operacion BETWEEN $1 AND $2 AND anulada = FALSE ${filtro}
         GROUP BY parqueo_id, fecha_operacion
         ORDER BY parqueo_id, fecha_operacion`,
       params,
@@ -200,7 +200,8 @@ export class VentasRepository {
       observada: Boolean(x.observada),
       contingencia: Boolean(x.emitida_en_contingencia),
       transmitidaEn: x.transmitida_en ? new Date(x.transmitida_en).getTime() : null,
-      pendiente: x.dte_estado !== 'sellado',
+      // Solo cuenta como pendiente lo que debe ir a Hacienda: un cobro en $0 (abonado, cortesía total) no lleva DTE.
+      pendiente: x.dte_estado === 'pendiente' || x.dte_estado === 'contingencia',
       numeroControl: x.dte_numero_control ?? null,
     }));
   }

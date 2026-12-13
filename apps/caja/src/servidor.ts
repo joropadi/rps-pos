@@ -285,7 +285,7 @@ export function crearServidor(caja: Caja, impresora: Impresora, o: OpcionesServi
   r.post('/ventas/:id/anular', async (req: ReqSesion, res) => {
     exigirDueno(req);
     const autorizadoPor = autorizacion(req);
-    const r2 = await caja.anularVenta(String(req.params.id), { motivo: String(req.body.motivo ?? ''), autorizadoPor, devolucion: Boolean(req.body.devolucion), usuario: req.usuario!.nombre });
+    const r2 = await caja.anularVenta(String(req.params.id), { motivo: String(req.body.motivo ?? ''), autorizadoPor, devolucion: Boolean(req.body.devolucion), vehiculoSalio: Boolean(req.body.vehiculoSalio), usuario: req.usuario!.nombre });
     res.json({ ...r2, impreso: await imprimir(r2.tiquete, r2.devolucionC > 0) });
   });
 

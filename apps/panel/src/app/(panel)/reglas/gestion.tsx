@@ -10,11 +10,23 @@ type TipoConvenio = 'horas_gratis' | 'monto_fijo' | 'porcentaje' | 'tarifa_plana
 const TIPOS: Record<TipoConvenio, string> = { horas_gratis: 'Horas gratis', monto_fijo: 'Descuento fijo ($)', porcentaje: 'Descuento (%)', tarifa_plana: 'Tarifa plana ($)' };
 const TIPOS_VEH = [['moto', 'Moto'], ['liviano', 'Liviano'], ['camion_pequeno', 'Camión pequeño'], ['camion_grande', 'Camión grande']] as const;
 type Montos = Record<(typeof TIPOS_VEH)[number][0], number>;
-export interface ConvenioUI { id: string; nombre: string; tipo: TipoConvenio; valor: number; parqueos: string[] | null; activo: boolean }
+export interface ConvenioUI { id: string; nombre: string; tipo: TipoConvenio; valor: number; parqueos: string[] | null; activo: boolean; desde?: string | null; hasta?: string | null }
 export interface EventoUI { id: string; nombre: string; parqueos: string[] | null; desde: string; hasta: string; montoPorTipo: Montos; activo: boolean; creadoPor?: string }
 
 const local = (iso: string) => new Date(new Date(iso).getTime() - 6 * 3_600_000).toISOString().slice(0, 16);
 const aIso = (v: string) => `${v}:00-06:00`;
+const hoyLocal = () => new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+const fechaCorta = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
+const vigencia = (c: { desde?: string | null; hasta?: string | null }) =>
+  !c.desde && !c.hasta ? 'Sin límite' : c.desde && c.hasta ? `${fechaCorta(c.desde)} al ${fechaCorta(c.hasta)}` : c.desde ? `Desde ${fechaCorta(c.desde)}` : `Hasta ${fechaCorta(c.hasta!)}`;
+const estadoConvenio = (c: ConvenioUI) => {
+  const hoy = hoyLocal();
+  if (!c.activo) return <span className="tag bad">Inactivo</span>;
+  if (c.hasta && c.hasta < hoy) return <span className="tag bad">Vencido</span>;
+  if (c.desde && c.desde > hoy) return <span className="tag warn">Programado</span>;
+  if (c.hasta && c.hasta <= new Date(Date.now() + 7 * 86_400_000 - 6 * 3_600_000).toISOString().slice(0, 10)) return <span className="tag warn">Vence pronto</span>;
+  return <span className="tag ok">Vigente</span>;
+};
 const describir = (c: { tipo: TipoConvenio; valor: number }) =>
   c.tipo === 'horas_gratis' ? `${c.valor} hora(s) gratis` : c.tipo === 'porcentaje' ? `${c.valor} % de descuento` : c.tipo === 'monto_fijo' ? `$${c.valor.toFixed(2)} menos` : `Paga $${c.valor.toFixed(2)} fijo`;
 
@@ -32,7 +44,7 @@ function Parqueos({ valor, parqueos, cambiar }: { valor: string[] | null; parque
 }
 
 export function Convenios({ convenios, parqueos }: { convenios: ConvenioUI[]; parqueos: P[] }) {
-  const vacio = { nombre: '', tipo: 'horas_gratis' as TipoConvenio, valor: 1, parqueos: null as string[] | null, activo: true };
+  const vacio = { nombre: '', tipo: 'horas_gratis' as TipoConvenio, valor: 1, parqueos: null as string[] | null, activo: true, desde: null as string | null, hasta: null as string | null };
   const [d, setD] = useState(vacio);
   const [editando, setEditando] = useState<string | null>(null);
   const { pend, r, hacer } = useAccion();
@@ -40,21 +52,21 @@ export function Convenios({ convenios, parqueos }: { convenios: ConvenioUI[]; pa
   return (
     <div className="card scroll" style={{ marginBottom: 16 }}>
       <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>Convenios con comercios</h3>
-      <p className="sub" style={{ margin: '0 0 10px' }}>El cajero los elige al cobrar cuando el cliente presenta el sello o la validación del comercio. Las cortesías no se configuran aquí: las autoriza un supervisor en la caja.</p>
+      <p className="sub" style={{ margin: '0 0 10px' }}>El cajero los elige al cobrar cuando el cliente presenta el sello o la validación del comercio. Con fechas de vigencia, el convenio empieza y termina solo en las cajas; si cambia el beneficio, cree uno nuevo con la fecha de inicio y ponga fecha de fin al anterior para conservar el historial. Las cortesías no se configuran aquí: las autoriza un supervisor en la caja.</p>
       <table>
-        <thead><tr><th>Convenio</th><th>Beneficio</th><th>Parqueos</th><th>Estado</th><th /></tr></thead>
+        <thead><tr><th>Convenio</th><th>Beneficio</th><th>Parqueos</th><th>Vigencia</th><th>Estado</th><th /></tr></thead>
         <tbody>
           {convenios.map((c) => (
             <tr key={c.id} style={c.activo ? undefined : { opacity: 0.6 }}>
-              <td>{c.nombre}</td><td>{describir(c)}</td><td>{nombre(c.parqueos)}</td>
-              <td>{c.activo ? <span className="tag ok">Activo</span> : <span className="tag bad">Inactivo</span>}</td>
+              <td>{c.nombre}</td><td>{describir(c)}</td><td>{nombre(c.parqueos)}</td><td style={{ whiteSpace: 'nowrap' }}>{vigencia(c)}</td>
+              <td>{estadoConvenio(c)}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
-                <button type="button" className="btn" style={chico} onClick={() => { setEditando(c.id); setD({ nombre: c.nombre, tipo: c.tipo, valor: c.valor, parqueos: c.parqueos, activo: c.activo }); }}>Editar</button>{' '}
-                <button type="button" className="btn" style={chico} disabled={pend} onClick={() => hacer(() => guardarConvenio({ nombre: c.nombre, tipo: c.tipo, valor: c.valor, parqueos: c.parqueos, activo: !c.activo }, c.id))}>{c.activo ? 'Desactivar' : 'Activar'}</button>
+                <button type="button" className="btn" style={chico} onClick={() => { setEditando(c.id); setD({ nombre: c.nombre, tipo: c.tipo, valor: c.valor, parqueos: c.parqueos, activo: c.activo, desde: c.desde ?? null, hasta: c.hasta ?? null }); }}>Editar</button>{' '}
+                <button type="button" className="btn" style={chico} disabled={pend} onClick={() => hacer(() => guardarConvenio({ nombre: c.nombre, tipo: c.tipo, valor: c.valor, parqueos: c.parqueos, activo: !c.activo, desde: c.desde ?? null, hasta: c.hasta ?? null }, c.id))}>{c.activo ? 'Desactivar' : 'Activar'}</button>
               </td>
             </tr>
           ))}
-          {!convenios.length && <tr><td colSpan={5} className="empty">Sin convenios.</td></tr>}
+          {!convenios.length && <tr><td colSpan={6} className="empty">Sin convenios.</td></tr>}
         </tbody>
       </table>
       <form style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); hacer(() => guardarConvenio(d, editando ?? undefined), () => { setD(vacio); setEditando(null); }); }}>
@@ -62,6 +74,8 @@ export function Convenios({ convenios, parqueos }: { convenios: ConvenioUI[]; pa
         <label className="fld">Beneficio<select value={d.tipo} onChange={(e) => setD({ ...d, tipo: e.target.value as TipoConvenio })}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="fld">Valor<input type="number" step={d.tipo === 'horas_gratis' ? 1 : 0.01} min="0" max={d.tipo === 'porcentaje' ? 100 : 1000} value={d.valor} onChange={(e) => setD({ ...d, valor: Number(e.target.value) })} style={{ width: 100 }} /></label>
         <div className="fld"><span>Parqueos</span><Parqueos valor={d.parqueos} parqueos={parqueos} cambiar={(v) => setD({ ...d, parqueos: v })} /></div>
+        <label className="fld">Vigente desde<input type="date" value={d.desde ?? ''} onChange={(e) => setD({ ...d, desde: e.target.value || null })} /></label>
+        <label className="fld">Vigente hasta<input type="date" value={d.hasta ?? ''} min={d.desde ?? undefined} onChange={(e) => setD({ ...d, hasta: e.target.value || null })} /></label>
         <button className="btn pri" disabled={pend}>{editando ? 'Guardar cambios' : 'Agregar convenio'}</button>
         {editando && <button type="button" className="btn" onClick={() => { setEditando(null); setD(vacio); }}>Cancelar</button>}
       </form>

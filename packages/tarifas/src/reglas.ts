@@ -22,6 +22,15 @@ export interface Convenio {
   valor: number;
   parqueos: string[] | null;
   activo: boolean;
+  /** Primer día en que rige (AAAA-MM-DD); sin fecha, desde que se crea. */
+  desde?: string | null;
+  /** Último día en que rige (AAAA-MM-DD); sin fecha, hasta que se desactive. */
+  hasta?: string | null;
+}
+
+/** Un convenio aplica en una fecha si está activo y la fecha cae dentro de su vigencia. */
+export function convenioVigente(c: Pick<Convenio, 'activo' | 'desde' | 'hasta'>, fecha: string): boolean {
+  return c.activo && (!c.desde || c.desde <= fecha) && (!c.hasta || c.hasta >= fecha);
 }
 
 export type Descuento =

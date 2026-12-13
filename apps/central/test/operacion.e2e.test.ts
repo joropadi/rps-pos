@@ -86,6 +86,24 @@ describe('operación diaria en la central', () => {
     expect((await api().get('/api/v1/catalogos').set(CAJA).expect(200)).body.convenios).toEqual([]);
   });
 
+  it('convenios con vigencia, alertas de vencimiento y aviso de abono vencido para la caja', async () => {
+    const hoy = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+    const dia = (n: number) => new Date(Date.parse(`${hoy}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    await api().post('/api/v1/admin/convenios').set(ADMIN).send({ nombre: 'Vencido', tipo: 'horas_gratis', valor: 1, parqueos: null, hasta: dia(-1) }).expect(201);
+    await api().post('/api/v1/admin/convenios').set(ADMIN).send({ nombre: 'Por vencer', tipo: 'porcentaje', valor: 10, parqueos: null, desde: dia(-30), hasta: dia(3) }).expect(201);
+    await api().post('/api/v1/admin/convenios').set(ADMIN).send({ nombre: 'Futuro', tipo: 'monto_fijo', valor: 1, parqueos: null, desde: dia(5) }).expect(201);
+    await api().post('/api/v1/admin/convenios').set(ADMIN).send({ nombre: 'Al revés', tipo: 'monto_fijo', valor: 1, parqueos: null, desde: dia(5), hasta: dia(1) }).expect(400);
+    const cl = await api().post('/api/v1/oficina/clientes').set(ADMIN).send({ nombre: 'Empresa Uno', tipo: 'Jurídico', nit: '0614-010101-101-1', nrc: '12345-6' }).expect(201);
+    await api().post('/api/v1/oficina/abonos').set(ADMIN).send({ clienteId: cl.body.id, placas: ['P777001'], parqueos: null, espacios: 1, precio: 40, tipoDocumento: 'CCF', descripcion: 'Parqueo mensual', desde: dia(-60), hasta: dia(-2) }).expect(201);
+    const cat = await api().get('/api/v1/catalogos').set(CAJA).expect(200);
+    // La caja recibe el vigente y el que empieza en unos días (decide por fecha sin internet); no el vencido.
+    expect(cat.body.convenios.map((c: { nombre: string }) => c.nombre).sort()).toEqual(['Futuro', 'Por vencer']);
+    expect(cat.body.abonadosVencidos).toEqual([{ placa: 'P777001', cliente: 'Empresa Uno', hasta: dia(-2) }]);
+    const al = await api().get('/api/v1/alertas?dias=1').set(ADMIN).expect(200);
+    const tipos = al.body.alertas.map((a: { tipo: string }) => a.tipo).sort();
+    expect(tipos).toEqual(expect.arrayContaining(['abono_vencido', 'convenio_por_vencer']));
+  });
+
   it('verifica descuentos, emite crédito fiscal y anula ventas ante Hacienda', async () => {
     const cli = await api().post('/api/v1/oficina/clientes').set(ADMIN).send({ nombre: 'Comercial El Roble', tipo: 'Jurídico', nit: '0614-010190-101-1', nrc: '12345-6' }).expect(201);
     const conv = await api().post('/api/v1/admin/convenios').set(ADMIN).send({ nombre: 'Farmacia', tipo: 'horas_gratis', valor: 1, parqueos: null }).expect(201);

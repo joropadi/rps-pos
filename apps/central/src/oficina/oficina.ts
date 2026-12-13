@@ -259,7 +259,7 @@ export class OficinaRepository {
     );
     let n = 0;
     for (const s of resultados) {
-      const u = await this.pool.query("UPDATE documentos SET estado = 'sellado', sello = $2, transmitido_en = NOW() WHERE codigo_generacion = $1 AND estado = 'contingencia'", [s.codigoGeneracion, s.sello]);
+      const u = await this.pool.query("UPDATE documentos SET estado = 'sellado', sello = $2, transmitido_en = $3 WHERE codigo_generacion = $1 AND estado = 'contingencia'", [s.codigoGeneracion, s.sello, new Date().toISOString()]);
       n += u.rowCount ?? 0;
     }
     return n;

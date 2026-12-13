@@ -18,6 +18,9 @@ export interface Convenio {
   valor: number;
   parqueos: string[] | null;
   activo: boolean;
+  /** Vigencia AAAA-MM-DD; null sin límite. */
+  desde?: string | null;
+  hasta?: string | null;
 }
 
 export interface EventoTarifa {

@@ -12,6 +12,9 @@ const TIPO: Record<string, string> = {
   diferencias_sin_revisar: 'Diferencias sin revisar',
   parqueo_lleno: 'Parqueo lleno',
   turno_largo: 'Turno muy largo',
+  convenio_por_vencer: 'Convenio por vencer',
+  abono_por_vencer: 'Abono por vencer',
+  abono_vencido: 'Abono vencido sin renovar',
 };
 
 export default async function Alertas() {

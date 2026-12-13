@@ -18,6 +18,7 @@ import {
   type TipoVehiculo,
   type VersionTarifas,
   tarifaVigente,
+  convenioVigente,
 } from '@rps/tarifas';
 import type { UsuarioCaja } from './usuarios';
 import { RechazoCentral, SinConexion, type ComandoCaja, type ClienteCentral, type DatosTarjeta, type FormaPago, type TurnoParaCentral, type VentaParaCentral } from './central';
@@ -242,7 +243,8 @@ export class Caja {
   }
 
   convenios(): Convenio[] {
-    return (this.config<Convenio[]>('convenios') ?? []).filter((c) => c.activo && aplicaEn(c.parqueos, this.parqueo.id));
+    const hoy = this.ahora().slice(0, 10);
+    return (this.config<Convenio[]>('convenios') ?? []).filter((c) => convenioVigente(c, hoy) && aplicaEn(c.parqueos, this.parqueo.id));
   }
 
   eventos(): EventoTarifa[] {
@@ -257,6 +259,17 @@ export class Caja {
   abonadoDe(placa: string): { placa: string; cliente: string; hasta: string } | null {
     const hoy = this.ahora().slice(0, 10);
     return (this.config<{ placa: string; cliente: string; hasta: string }[]>('abonados') ?? []).find((a) => a.placa.toUpperCase() === placa.toUpperCase() && a.hasta >= hoy) ?? null;
+  }
+
+  /** Abono de la placa que venció hace poco (para avisar al cajero y al cliente que ya paga tarifa normal). */
+  abonoVencidoDe(placa: string): { cliente: string; hasta: string } | null {
+    if (this.abonadoDe(placa)) return null;
+    const v = (this.config<{ placa: string; cliente: string; hasta: string }[]>('abonadosVencidos') ?? []).filter((a) => a.placa.toUpperCase() === placa.toUpperCase());
+    const hoy = this.ahora().slice(0, 10);
+    const vencido = (this.config<{ placa: string; cliente: string; hasta: string }[]>('abonados') ?? []).find((a) => a.placa.toUpperCase() === placa.toUpperCase() && a.hasta < hoy);
+    const todos = vencido ? [...v, vencido] : v;
+    const ultimo = todos.sort((a, b) => b.hasta.localeCompare(a.hasta))[0];
+    return ultimo ? { cliente: ultimo.cliente, hasta: ultimo.hasta } : null;
   }
 
   /** Tabla con la que se cobra un boleto: la vigente a su hora de entrada. */
@@ -293,6 +306,7 @@ export class Caja {
         convenios?: Convenio[];
         eventos?: EventoTarifa[];
         abonados?: { placa: string; cliente: string; hasta: string }[];
+        abonadosVencidos?: { placa: string; cliente: string; hasta: string }[];
         clientes?: ClienteCaja[];
         camaras?: CamaraCaja[];
       };
@@ -305,6 +319,7 @@ export class Caja {
         if (cat.convenios) this.guardarConfig('convenios', cat.convenios);
         if (cat.eventos) this.guardarConfig('eventos', cat.eventos);
         if (cat.abonados) this.guardarConfig('abonados', cat.abonados);
+        if (cat.abonadosVencidos) this.guardarConfig('abonadosVencidos', cat.abonadosVencidos);
         if (cat.clientes) this.guardarConfig('clientes', cat.clientes);
         if (cat.camaras) this.guardarConfig('camaras', cat.camaras);
       });
@@ -486,7 +501,7 @@ export class Caja {
     const dentro = this.db.prepare("SELECT numero FROM boletos WHERE placa = ? AND estado = 'dentro'").get(lectura.texto) as
       | { numero: string }
       | undefined;
-    if (dentro) throw new ErrorCaja('YA_DENTRO', `La placa ${lectura.texto} ya tiene el boleto ${dentro.numero} sin cobrar.`);
+    if (dentro) throw new ErrorCaja('YA_DENTRO', `La placa ${lectura.texto} ya tiene el boleto ${dentro.numero} sin cobrar. Si ese vehículo ya no está en el parqueo, búsquelo en Salida y cobro y anúlelo o depúrelo con autorización.`);
 
     const boleto = transaccion(this.db, () => {
       const ahora = this.reloj();
@@ -545,7 +560,7 @@ export class Caja {
   cotizar(
     numero: string,
     opciones: { boletoPerdido?: boolean; salida?: string; descuento?: PedidoDescuento | null } = {},
-  ): { boleto: Boleto; cobro: ResultadoCobro & { subtotal: number; montoDescuento: number }; salida: string; evento: string | null; abonado: { cliente: string; hasta: string } | null; descuento: DescuentoVenta | null } {
+  ): { boleto: Boleto; cobro: ResultadoCobro & { subtotal: number; montoDescuento: number }; salida: string; evento: string | null; abonado: { cliente: string; hasta: string } | null; abonoVencido: { cliente: string; hasta: string } | null; descuento: DescuentoVenta | null } {
     const b = this.boleto(numero);
     const salida = opciones.salida ?? this.ahora();
     const abono = this.abonadoDe(b.placa);
@@ -575,7 +590,7 @@ export class Caja {
       descuento: regla,
     });
     if (descuento) descuento.monto = cobro.montoDescuento;
-    return { boleto: b, cobro, salida, evento: evento?.nombre ?? null, abonado: abono ? { cliente: abono.cliente, hasta: abono.hasta } : null, descuento };
+    return { boleto: b, cobro, salida, evento: evento?.nombre ?? null, abonado: abono ? { cliente: abono.cliente, hasta: abono.hasta } : null, abonoVencido: abono ? null : this.abonoVencidoDe(b.placa), descuento };
   }
 
   /**
@@ -819,7 +834,7 @@ export class Caja {
    * Anula una venta: invalida el DTE ante Hacienda (por medio de la central), reabre el boleto para cobrarlo
    * de nuevo si hace falta y, si se pide, devuelve al cliente la parte pagada en efectivo.
    */
-  async anularVenta(id: string, d: { motivo: string; autorizadoPor: string; devolucion: boolean; usuario: string }): Promise<{ venta: VentaLocal; devolucionC: number; tiquete: Tiquete }> {
+  async anularVenta(id: string, d: { motivo: string; autorizadoPor: string; devolucion: boolean; usuario: string; /** El vehículo ya se fue: el boleto se cierra en vez de volver a quedar dentro. */ vehiculoSalio?: boolean }): Promise<{ venta: VentaLocal; devolucionC: number; tiquete: Tiquete }> {
     let v = this.venta(id);
     if (v.anulada) throw new ErrorCaja('YA_ANULADA', 'Esta venta ya está anulada.');
     const motivo = textoMotivo(d.motivo, 'de la anulación');
@@ -844,12 +859,15 @@ export class Caja {
     const momento = this.ahora();
     transaccion(this.db, () => {
       this.db.prepare('UPDATE ventas SET anulada = 1, anulacion = ? WHERE id = ?').run(JSON.stringify({ motivo, autorizadoPor: d.autorizadoPor, usuario: d.usuario, momento, devolucionC }), v.id);
-      this.db.prepare("UPDATE boletos SET estado = 'dentro' WHERE numero = ? AND estado = 'cobrado'").run(v.boleto);
+      // Si el vehículo sigue en el parqueo, el boleto vuelve a quedar dentro para cobrarlo bien; si ya salió, se
+      // cierra como anulado (si no, quedaría un vehículo fantasma que bloquea la placa en su siguiente visita).
+      if (d.vehiculoSalio) this.db.prepare("UPDATE boletos SET estado = 'anulado', motivo = ?, autorizado_por = ? WHERE numero = ? AND estado = 'cobrado'").run(`Venta anulada con el vehículo ya fuera: ${motivo}`, d.autorizadoPor, v.boleto);
+      else this.db.prepare("UPDATE boletos SET estado = 'dentro' WHERE numero = ? AND estado = 'cobrado'").run(v.boleto);
       if (devolucionC > 0) {
         this.guardarMovimiento({ id: randomUUID(), turnoId: turno!.id, tipo: 'devolucion', montoC: devolucionC, concepto: `Anulación ${v.numeroControl || v.boleto}: ${motivo}`, usuario: d.usuario, autorizadoPor: d.autorizadoPor, momento });
       }
     });
-    this.bitacora(d.usuario, `Anuló ${v.dteEstado === 'sin_dte' ? 'el cobro' : `el DTE ${v.numeroControl}`} del boleto ${v.boleto} ($${(v.totalC / 100).toFixed(2)}): ${motivo}. Autorizó ${d.autorizadoPor}${devolucionC ? `. Devolución en efectivo $${(devolucionC / 100).toFixed(2)}` : ''}`);
+    this.bitacora(d.usuario, `Anuló ${v.dteEstado === 'sin_dte' ? 'el cobro' : `el DTE ${v.numeroControl}`} del boleto ${v.boleto} ($${(v.totalC / 100).toFixed(2)}): ${motivo}. Autorizó ${d.autorizadoPor}${devolucionC ? `. Devolución en efectivo $${(devolucionC / 100).toFixed(2)}` : ''}${d.vehiculoSalio ? '. El vehículo ya había salido: boleto cerrado' : ''}`);
     this.evento('anulacion', d.usuario, d.autorizadoPor, v.totalC, { ventaId: v.id, boleto: v.boleto, numeroControl: v.numeroControl, motivo, devolucion: devolucionC / 100 });
     const anulada = this.venta(id);
     return { venta: anulada, devolucionC, tiquete: tiqueteAnulacion(this.emisor, { ...anulada, motivo, autorizadoPor: d.autorizadoPor, devolucionC, momento }) };

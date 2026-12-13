@@ -38,7 +38,7 @@ interface Hallazgo {
 }
 
 /** Umbrales de las alertas (minutos y horas). */
-export const UMBRALES = { cajaSinConexionMin: 10, contingenciaHoras: 24, diferenciaSinRevisarHoras: 24, turnoAbiertoHoras: 14 };
+export const UMBRALES = { cajaSinConexionMin: 10, contingenciaHoras: 24, diferenciaSinRevisarHoras: 24, turnoAbiertoHoras: 14, venceEnDias: 7, abonoVencidoDias: 30 };
 
 /** Envía la notificación de una alerta nueva. SMTP si está configurado; WhatsApp pendiente de proveedor. */
 export interface Notificador {
@@ -136,6 +136,35 @@ export class AlertasService implements OnModuleInit, OnModuleDestroy {
       hallazgos.push({ clave: `diferencias:${x.parqueo_id}`, tipo: 'diferencias_sin_revisar', nivel: 'advertencia', parqueoId: String(x.parqueo_id), mensaje: `${x.n} cierre(s) de caja con diferencia (neto $${Number(x.s).toFixed(2)}) sin revisar desde hace más de 24 h.` });
     }
 
+    // Convenios y abonos que vencen en los próximos días o que vencieron sin renovarse.
+    const hoy = new Date(ahora - 6 * 3_600_000).toISOString().slice(0, 10);
+    const en = (dias: number) => new Date(ahora - 6 * 3_600_000 + dias * 86_400_000).toISOString().slice(0, 10);
+    const fc = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
+    const primero = (p: unknown) => (p === 'todos' || !p ? null : ((JSON.parse(String(p)) as string[])[0] ?? null));
+    const conv = await this.pool.query("SELECT id, nombre, parqueos, vigente_hasta FROM convenios WHERE activo = TRUE AND vigente_hasta IS NOT NULL AND vigente_hasta BETWEEN $1 AND $2", [hoy, en(UMBRALES.venceEnDias)]);
+    for (const x of conv.rows) {
+      const f = new Date(x.vigente_hasta).toISOString().slice(0, 10);
+      hallazgos.push({ clave: `convenio_vence:${x.id}:${f}`, tipo: 'convenio_por_vencer', nivel: 'info', parqueoId: primero(x.parqueos), mensaje: `El convenio ${x.nombre} vence el ${fc(f)}. Renuévelo o avise al comercio; desde el día siguiente las cajas dejan de aplicarlo.` });
+    }
+    const abn = await this.pool.query('SELECT a.id, a.cliente_id, a.parqueos, a.hasta, a.placas, c.nombre FROM abonos a JOIN clientes c ON c.id = a.cliente_id WHERE a.activo = TRUE AND a.hasta BETWEEN $1 AND $2', [en(-UMBRALES.abonoVencidoDias), en(UMBRALES.venceEnDias)]);
+    for (const x of abn.rows) {
+      const f = new Date(x.hasta).toISOString().slice(0, 10);
+      // Si el cliente ya tiene otro abono que sigue después, está renovado.
+      const ren = await this.pool.query('SELECT 1 FROM abonos WHERE cliente_id = $1 AND activo = TRUE AND id <> $2 AND hasta > $3 LIMIT 1', [x.cliente_id, x.id, f]);
+      if (ren.rows.length) continue;
+      const vencido = f < hoy;
+      hallazgos.push({
+        // Clave distinta al vencer: la alerta "por vencer" se resuelve y aparece una nueva (aunque la primera ya se hubiera atendido).
+        clave: `${vencido ? 'abono_vencido' : 'abono_vence'}:${x.id}:${f}`,
+        tipo: vencido ? 'abono_vencido' : 'abono_por_vencer',
+        nivel: vencido ? 'advertencia' : 'info',
+        parqueoId: primero(x.parqueos),
+        mensaje: vencido
+          ? `El abono de ${x.nombre} venció el ${fc(f)} y no se ha renovado: sus placas pagan tarifa normal en caja y no se facturará el mes.`
+          : `El abono de ${x.nombre} vence el ${fc(f)}. Renuévelo para que sus placas sigan entrando sin cobro.`,
+      });
+    }
+
     const abiertas = await this.pool.query('SELECT id, clave FROM alertas WHERE resuelta_en IS NULL');
     const porClave = new Map(abiertas.rows.map((x) => [String(x.clave), String(x.id)]));
     const vistas = new Set<string>();
@@ -144,11 +173,12 @@ export class AlertasService implements OnModuleInit, OnModuleDestroy {
       vistas.add(h.clave);
       const id = porClave.get(h.clave);
       if (id) {
-        await this.pool.query('UPDATE alertas SET mensaje = $2, nivel = $3, actualizada_en = NOW() WHERE id = $1', [id, h.mensaje, h.nivel]);
+        await this.pool.query('UPDATE alertas SET mensaje = $2, nivel = $3, actualizada_en = $4 WHERE id = $1', [id, h.mensaje, h.nivel, new Date(ahora).toISOString()]);
         continue;
       }
       const nueva = randomUUID();
-      await this.pool.query('INSERT INTO alertas (id, clave, tipo, nivel, parqueo_id, mensaje) VALUES ($1,$2,$3,$4,$5,$6)', [nueva, h.clave, h.tipo, h.nivel, h.parqueoId, h.mensaje]);
+      // Fechas con el reloj del servicio (el mismo con el que se listan), no el del servidor de base de datos.
+      await this.pool.query('INSERT INTO alertas (id, clave, tipo, nivel, parqueo_id, mensaje, creada_en, actualizada_en) VALUES ($1,$2,$3,$4,$5,$6,$7,$7)', [nueva, h.clave, h.tipo, h.nivel, h.parqueoId, h.mensaje, new Date(ahora).toISOString()]);
       nuevas++;
       if (this.notificador && h.nivel !== 'info') {
         try {
@@ -162,7 +192,7 @@ export class AlertasService implements OnModuleInit, OnModuleDestroy {
     let resueltas = 0;
     for (const [clave, id] of porClave) {
       if (vistas.has(clave)) continue;
-      await this.pool.query('UPDATE alertas SET resuelta_en = NOW() WHERE id = $1', [id]);
+      await this.pool.query('UPDATE alertas SET resuelta_en = $2 WHERE id = $1', [id, new Date(ahora).toISOString()]);
       resueltas++;
     }
     return { nuevas, resueltas };
@@ -191,7 +221,7 @@ export class AlertasService implements OnModuleInit, OnModuleDestroy {
   }
 
   async atender(id: string, por: string, comentario: string): Promise<boolean> {
-    const r = await this.pool.query('UPDATE alertas SET atendida_por = $2, atendida_en = NOW(), comentario = $3 WHERE id = $1 RETURNING id', [id, por, comentario]);
+    const r = await this.pool.query('UPDATE alertas SET atendida_por = $2, atendida_en = $4, comentario = $3 WHERE id = $1 RETURNING id', [id, por, comentario, new Date(this.reloj()).toISOString()]);
     return r.rows.length > 0;
   }
 }

@@ -24,7 +24,10 @@ const ConvenioSchema = z
     valor: z.number().min(0).max(1000),
     parqueos: Parqueos,
     activo: z.boolean().default(true),
+    desde: Fecha.nullable().default(null),
+    hasta: Fecha.nullable().default(null),
   })
+  .refine((c) => !c.desde || !c.hasta || c.hasta >= c.desde, { message: 'La vigencia termina antes de empezar', path: ['hasta'] })
   .refine((c) => c.tipo !== 'porcentaje' || c.valor <= 100, { message: 'El porcentaje va de 0 a 100', path: ['valor'] })
   .refine((c) => c.tipo !== 'horas_gratis' || Number.isInteger(c.valor), { message: 'Las horas gratis son un número entero', path: ['valor'] });
 
@@ -54,6 +57,7 @@ const AbonoSchema = z
   })
   .refine((a) => a.hasta >= a.desde, { message: 'La vigencia termina antes de empezar', path: ['hasta'] });
 
+const vig = (c: { desde?: string | null; hasta?: string | null }) => (c.desde || c.hasta ? `, vigente ${c.desde ? `desde ${c.desde}` : ''}${c.desde && c.hasta ? ' ' : ''}${c.hasta ? `hasta ${c.hasta}` : ''}` : '');
 const pid = (p: string[] | null) => (p === null ? 'todos los parqueos' : p.map((x) => PARQUEOS[x]?.nombre ?? x).join(', '));
 
 /** Convenios, eventos y abonos (panel) y las órdenes del panel a las cajas. */
@@ -80,7 +84,7 @@ export class OperacionController {
   @Post('admin/convenios')
   async crearConvenio(@UsuarioPanel() quien: string, @Body(new ZodPipe(ConvenioSchema)) b: z.infer<typeof ConvenioSchema>) {
     const c = await this.reglas.guardarConvenio(b);
-    await this.log(quien, `Alta de convenio ${c.nombre} (${c.tipo} ${c.valor}, ${pid(c.parqueos)})`);
+    await this.log(quien, `Alta de convenio ${c.nombre} (${c.tipo} ${c.valor}, ${pid(c.parqueos)}${vig(c)})`);
     return c;
   }
 
@@ -88,7 +92,7 @@ export class OperacionController {
   async cambiarConvenio(@UsuarioPanel() quien: string, @Param('id') id: string, @Body(new ZodPipe(ConvenioSchema)) b: z.infer<typeof ConvenioSchema>) {
     if (!(await this.reglas.convenios()).some((c) => c.id === id)) throw new NotFoundException({ mensaje: 'Convenio no encontrado' });
     const c = await this.reglas.guardarConvenio({ ...b, id });
-    await this.log(quien, `Convenio ${c.nombre} modificado${c.activo ? '' : ' (inactivo)'}`);
+    await this.log(quien, `Convenio ${c.nombre} modificado: ${c.tipo} ${c.valor}${vig(c)}${c.activo ? '' : ' (inactivo)'}`);
     return c;
   }
 

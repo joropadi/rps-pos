@@ -456,6 +456,7 @@ V.salida=async()=>{const ok=haciendaOk();
    const efect=fp==='mixto'?Math.max(0,Math.round((tf.total-(mt??0))*100)/100):tf.total;
    $('#cob').innerHTML=`<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">${cam?`<div class="alert ok">Cámara de salida: placa ${esc(v.placa)} encontrada con boleto ${esc(v.numero)}. Escanee el QR para confirmar.</div>`:''}
    ${c.abonado?`<div class="alert ok">Abonado de <b>${esc(c.abonado.cliente)}</b> (vigente hasta ${esc(c.abonado.hasta)}): no paga en caja; se factura en la mensualidad.</div>`:''}
+   ${c.abonoVencido?`<div class="alert warn">El abono de <b>${esc(c.abonoVencido.cliente)}</b> venció el ${esc(c.abonoVencido.hasta.split('-').reverse().join('/'))}: se cobra tarifa normal. Indique al cliente que lo renueve en la oficina.</div>`:''}
    ${c.evento?`<div class="alert">Tarifa especial: <b>${esc(c.evento)}</b>.</div>`:''}
    <div class="veh">${vsvg(v.tipo)}<span class="mini">${esc(v.placa)}</span><div><b>${TN[v.tipo]}</b><br>Boleto ${esc(v.numero)} · entrada ${fh(v.entrada)} · ${tf.horasCobradas} h cobradas</div></div>
    <div class="acc"><button class="btn" data-ac="reimprimir" type="button">Reimprimir boleto</button><button class="btn" data-ac="corregir" type="button">Corregir placa o tipo</button><button class="btn" data-ac="anular" type="button">Anular boleto</button><button class="btn" data-ac="depurar" type="button">Depurar boleto</button></div>
@@ -524,8 +525,8 @@ V.ventas=async()=>{
    const v=L.find(x=>x.id===b.dataset.a),ef=v.totalC-v.montoTarjetaC;
    if(v.dteEstado==='contingencia'){toast('El DTE sigue en contingencia: transmítalo a Hacienda y luego anúlelo.','w');return}
    const r=await dialogo({titulo:`Anular ${v.dteEstado==='sin_dte'?'comprobante':v.tipoDte==='03'?'crédito fiscal':'factura'} del boleto ${v.boleto}`,
-    sub:`${c2(v.totalC)} · ${esc(v.placa)}. ${v.dteEstado==='sin_dte'?'':'Se invalida el DTE ante Hacienda.'} El boleto vuelve a quedar dentro para cobrarlo correctamente si hace falta.`,
-    extra:ef>0?`<label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" data-k="devolucion" checked style="width:20px;height:20px">Devolver ${c2(ef)} en efectivo al cliente (sale de la gaveta)</label>`:'',
+    sub:`${c2(v.totalC)} · ${esc(v.placa)}. ${v.dteEstado==='sin_dte'?'':'Se invalida el DTE ante Hacienda.'} Si el vehículo sigue dentro, el boleto vuelve a quedar abierto para cobrarlo correctamente.`,
+    extra:`<label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" data-k="vehiculoSalio" style="width:20px;height:20px">El vehículo ya salió del parqueo (cerrar el boleto, no se vuelve a cobrar)</label>`+(ef>0?`<label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" data-k="devolucion" checked style="width:20px;height:20px">Devolver ${c2(ef)} en efectivo al cliente (sale de la gaveta)</label>`:''),
     motivo:'Motivo de la anulación',autorizar:true,boton:'Anular documento',peligro:true});
    if(!r)return;
    const x=await api('POST',`/ventas/${v.id}/anular`,r);
