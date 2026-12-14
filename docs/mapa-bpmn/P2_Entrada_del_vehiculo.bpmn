@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Defs_P2" targetNamespace="https://tdw.group/bpmn/rps" exporter="TDW · POS Republic Parking" exporterVersion="1.0">
+  <bpmn:collaboration id="Collab_P2">
+    <bpmn:participant id="Part_cond" name="Conductor (cliente)" processRef="Proc_cond" />
+    <bpmn:participant id="Part_rps" name="Republic Parking · parqueo (La Octava o Cruz Roja)" processRef="Proc_rps" />
+    <bpmn:participant id="Part_api" name="API central (AWS)" processRef="Proc_api" />
+    <bpmn:messageFlow id="Msg_0" sourceRef="P2_c1" targetRef="P2_s1" />
+    <bpmn:messageFlow id="Msg_1" name="Boleto" sourceRef="P2_t7" targetRef="P2_c2" />
+    <bpmn:messageFlow id="Msg_2" name="Boleto" sourceRef="P2_t8" targetRef="P2_a1" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_cond" isExecutable="false">
+    <bpmn:sendTask id="P2_c1" name="Llega a la entrada">
+    </bpmn:sendTask>
+    <bpmn:receiveTask id="P2_c2" name="Recibe el boleto y estaciona">
+    </bpmn:receiveTask>
+  </bpmn:process>
+  <bpmn:process id="Proc_rps" isExecutable="false">
+    <bpmn:laneSet id="LS_rps">
+      <bpmn:lane id="Lane_rps_cam" name="Cámara de entrada y lector de placas">
+        <bpmn:flowNodeRef>P2_s1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_t1</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_rps_caj" name="Cajero">
+        <bpmn:flowNodeRef>P2_t3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_t7</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_rps_sis" name="Caja local (sistema)">
+        <bpmn:flowNodeRef>P2_t2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_g1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_g2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_g3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_t6</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_t8</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_e1</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_rps_sup" name="Supervisor o administrador">
+        <bpmn:flowNodeRef>P2_t4</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_t5</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="P2_s1" name="Vehículo frente a la cámara">
+      <bpmn:outgoing>Flow_P2_0</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="ED_P2_s1" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="P2_t1" name="Leer la placa hasta 3 lecturas iguales">
+      <bpmn:incoming>Flow_P2_0</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_1</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="P2_t2" name="Llenar la placa y asignar el tipo por prefijo">
+      <bpmn:incoming>Flow_P2_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="P2_g1" name="¿Placa identificada?">
+      <bpmn:incoming>Flow_P2_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_P2_4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="P2_t3" name="Corregir la placa o elegir el tipo (V, oficial o dudosa)">
+      <bpmn:incoming>Flow_P2_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="P2_g2" name="¿La placa ya tiene un boleto dentro?">
+      <bpmn:incoming>Flow_P2_4</bpmn:incoming>
+      <bpmn:incoming>Flow_P2_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_6</bpmn:outgoing>
+      <bpmn:outgoing>Flow_P2_7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="P2_t4" name="Revisar el boleto abierto y corregir o anular con autorización">
+      <bpmn:incoming>Flow_P2_6</bpmn:incoming>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="P2_g3" name="¿Hay espacio en el parqueo?">
+      <bpmn:incoming>Flow_P2_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_8</bpmn:outgoing>
+      <bpmn:outgoing>Flow_P2_9</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="P2_t5" name="Autorizar la entrada con el parqueo lleno">
+      <bpmn:incoming>Flow_P2_8</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="P2_t6" name="Emitir boleto con correlativo anual y QR firmado">
+      <bpmn:incoming>Flow_P2_9</bpmn:incoming>
+      <bpmn:incoming>Flow_P2_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_11</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:manualTask id="P2_t7" name="Imprimir y entregar el boleto">
+      <bpmn:incoming>Flow_P2_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_12</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:sendTask id="P2_t8" name="Sincronizar el boleto con la central">
+      <bpmn:incoming>Flow_P2_12</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2_13</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="P2_e1" name="Vehículo registrado">
+      <bpmn:incoming>Flow_P2_13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_P2_0" sourceRef="P2_s1" targetRef="P2_t1" />
+    <bpmn:sequenceFlow id="Flow_P2_1" sourceRef="P2_t1" targetRef="P2_t2" />
+    <bpmn:sequenceFlow id="Flow_P2_2" sourceRef="P2_t2" targetRef="P2_g1" />
+    <bpmn:sequenceFlow id="Flow_P2_3" name="No" sourceRef="P2_g1" targetRef="P2_t3" />
+    <bpmn:sequenceFlow id="Flow_P2_4" name="Sí" sourceRef="P2_g1" targetRef="P2_g2" />
+    <bpmn:sequenceFlow id="Flow_P2_5" sourceRef="P2_t3" targetRef="P2_g2" />
+    <bpmn:sequenceFlow id="Flow_P2_6" name="Sí" sourceRef="P2_g2" targetRef="P2_t4" />
+    <bpmn:sequenceFlow id="Flow_P2_7" name="No" sourceRef="P2_g2" targetRef="P2_g3" />
+    <bpmn:sequenceFlow id="Flow_P2_8" name="No" sourceRef="P2_g3" targetRef="P2_t5" />
+    <bpmn:sequenceFlow id="Flow_P2_9" name="Sí" sourceRef="P2_g3" targetRef="P2_t6" />
+    <bpmn:sequenceFlow id="Flow_P2_10" sourceRef="P2_t5" targetRef="P2_t6" />
+    <bpmn:sequenceFlow id="Flow_P2_11" sourceRef="P2_t6" targetRef="P2_t7" />
+    <bpmn:sequenceFlow id="Flow_P2_12" sourceRef="P2_t7" targetRef="P2_t8" />
+    <bpmn:sequenceFlow id="Flow_P2_13" sourceRef="P2_t8" targetRef="P2_e1" />
+  </bpmn:process>
+  <bpmn:process id="Proc_api" isExecutable="false">
+    <bpmn:receiveTask id="P2_a1" name="Guardar el boleto y la ocupación del parqueo">
+    </bpmn:receiveTask>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Dia_P2" name="2 · Entrada del vehículo">
+    <bpmndi:BPMNPlane id="Plane_P2" bpmnElement="Collab_P2">
+      <bpmndi:BPMNShape id="Part_cond_di" bpmnElement="Part_cond" isHorizontal="true"><dc:Bounds x="0" y="20" width="1805" height="110" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Part_rps_di" bpmnElement="Part_rps" isHorizontal="true"><dc:Bounds x="0" y="160" width="1805" height="560" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_cam_di" bpmnElement="Lane_rps_cam" isHorizontal="true"><dc:Bounds x="30" y="160" width="1775" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_caj_di" bpmnElement="Lane_rps_caj" isHorizontal="true"><dc:Bounds x="30" y="300" width="1775" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_sis_di" bpmnElement="Lane_rps_sis" isHorizontal="true"><dc:Bounds x="30" y="440" width="1775" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_sup_di" bpmnElement="Lane_rps_sup" isHorizontal="true"><dc:Bounds x="30" y="580" width="1775" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Part_api_di" bpmnElement="Part_api" isHorizontal="true"><dc:Bounds x="0" y="750" width="1805" height="110" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_c1_di" bpmnElement="P2_c1"><dc:Bounds x="81" y="39" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_c2_di" bpmnElement="P2_c2"><dc:Bounds x="1441" y="39" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_s1_di" bpmnElement="P2_s1"><dc:Bounds x="127" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t1_di" bpmnElement="P2_t1"><dc:Bounds x="251" y="194" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t2_di" bpmnElement="P2_t2"><dc:Bounds x="421" y="474" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_g1_di" bpmnElement="P2_g1" isMarkerVisible="true"><dc:Bounds x="630" y="485" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t3_di" bpmnElement="P2_t3"><dc:Bounds x="591" y="334" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_g2_di" bpmnElement="P2_g2" isMarkerVisible="true"><dc:Bounds x="800" y="485" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t4_di" bpmnElement="P2_t4"><dc:Bounds x="761" y="614" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_g3_di" bpmnElement="P2_g3" isMarkerVisible="true"><dc:Bounds x="970" y="485" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t5_di" bpmnElement="P2_t5"><dc:Bounds x="931" y="614" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t6_di" bpmnElement="P2_t6"><dc:Bounds x="1101" y="474" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t7_di" bpmnElement="P2_t7"><dc:Bounds x="1271" y="334" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_t8_di" bpmnElement="P2_t8"><dc:Bounds x="1441" y="474" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_e1_di" bpmnElement="P2_e1"><dc:Bounds x="1657" y="492" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P2_a1_di" bpmnElement="P2_a1"><dc:Bounds x="1441" y="769" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_P2_0_di" bpmnElement="Flow_P2_0"><di:waypoint x="163" y="230" /><di:waypoint x="251" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_1_di" bpmnElement="Flow_P2_1"><di:waypoint x="379" y="230" /><di:waypoint x="400" y="230" /><di:waypoint x="400" y="510" /><di:waypoint x="421" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_2_di" bpmnElement="Flow_P2_2"><di:waypoint x="549" y="510" /><di:waypoint x="630" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_3_di" bpmnElement="Flow_P2_3"><di:waypoint x="655" y="485" /><di:waypoint x="655" y="406" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_4_di" bpmnElement="Flow_P2_4"><di:waypoint x="680" y="510" /><di:waypoint x="800" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_5_di" bpmnElement="Flow_P2_5"><di:waypoint x="719" y="370" /><di:waypoint x="779" y="370" /><di:waypoint x="779" y="510" /><di:waypoint x="800" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_6_di" bpmnElement="Flow_P2_6"><di:waypoint x="825" y="535" /><di:waypoint x="825" y="614" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_7_di" bpmnElement="Flow_P2_7"><di:waypoint x="850" y="510" /><di:waypoint x="970" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_8_di" bpmnElement="Flow_P2_8"><di:waypoint x="995" y="535" /><di:waypoint x="995" y="614" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_9_di" bpmnElement="Flow_P2_9"><di:waypoint x="1020" y="510" /><di:waypoint x="1101" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_10_di" bpmnElement="Flow_P2_10"><di:waypoint x="1059" y="650" /><di:waypoint x="1080" y="650" /><di:waypoint x="1080" y="510" /><di:waypoint x="1101" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_11_di" bpmnElement="Flow_P2_11"><di:waypoint x="1229" y="510" /><di:waypoint x="1250" y="510" /><di:waypoint x="1250" y="370" /><di:waypoint x="1271" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_12_di" bpmnElement="Flow_P2_12"><di:waypoint x="1399" y="370" /><di:waypoint x="1420" y="370" /><di:waypoint x="1420" y="510" /><di:waypoint x="1441" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P2_13_di" bpmnElement="Flow_P2_13"><di:waypoint x="1569" y="510" /><di:waypoint x="1657" y="510" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_0_di" bpmnElement="Msg_0"><di:waypoint x="145" y="111" /><di:waypoint x="145" y="212" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_1_di" bpmnElement="Msg_1"><di:waypoint x="1335" y="334" /><di:waypoint x="1335" y="145" /><di:waypoint x="1505" y="145" /><di:waypoint x="1505" y="111" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_2_di" bpmnElement="Msg_2"><di:waypoint x="1505" y="546" /><di:waypoint x="1505" y="769" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

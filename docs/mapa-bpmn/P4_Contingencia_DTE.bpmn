@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Defs_P4" targetNamespace="https://tdw.group/bpmn/rps" exporter="TDW · POS Republic Parking" exporterVersion="1.0">
+  <bpmn:collaboration id="Collab_P4">
+    <bpmn:participant id="Part_rps" name="Republic Parking · parqueo (La Octava o Cruz Roja)" processRef="Proc_rps" />
+    <bpmn:participant id="Part_api" name="API central (AWS)" processRef="Proc_api" />
+    <bpmn:participant id="Part_dte" name="Motor DTE del grupo" processRef="Proc_dte" />
+    <bpmn:participant id="Part_hac" name="Ministerio de Hacienda" processRef="Proc_hac" />
+    <bpmn:messageFlow id="Msg_0" name="Alerta" sourceRef="P4_a1" targetRef="P4_t4" />
+    <bpmn:messageFlow id="Msg_1" name="Lote" sourceRef="P4_t5" targetRef="P4_d1" />
+    <bpmn:messageFlow id="Msg_2" name="Evento y DTE" sourceRef="P4_d1" targetRef="P4_h1" />
+    <bpmn:messageFlow id="Msg_3" name="Sellos" sourceRef="P4_h1" targetRef="P4_t6" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_rps" isExecutable="false">
+    <bpmn:laneSet id="LS_rps">
+      <bpmn:lane id="Lane_rps_caj" name="Cajero">
+        <bpmn:flowNodeRef>P4_t2</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_rps_sis" name="Caja local (sistema)">
+        <bpmn:flowNodeRef>P4_s1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_t1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_t3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_i1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_g1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_t5</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_t6</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_e1</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_rps_sup" name="Supervisor o administrador">
+        <bpmn:flowNodeRef>P4_t4</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="P4_s1" name="Hacienda no responde en 8 s">
+      <bpmn:outgoing>Flow_P4_0</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="P4_t1" name="Emitir con número de control de contingencia">
+      <bpmn:incoming>Flow_P4_0</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_1</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:manualTask id="P4_t2" name="Entregar ticket temporal con leyenda de contingencia">
+      <bpmn:incoming>Flow_P4_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_2</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:serviceTask id="P4_t3" name="Guardar en cola y mostrar horas restantes de 72">
+      <bpmn:incoming>Flow_P4_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:intermediateCatchEvent id="P4_i1" name="Reintento periódico">
+      <bpmn:incoming>Flow_P4_3</bpmn:incoming>
+      <bpmn:incoming>Flow_P4_6</bpmn:incoming>
+      <bpmn:incoming>Flow_P4_9</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_4</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TD_P4_i1" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:exclusiveGateway id="P4_g1" name="¿Hacienda responde?">
+      <bpmn:incoming>Flow_P4_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_5</bpmn:outgoing>
+      <bpmn:outgoing>Flow_P4_6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="P4_t4" name="Revisar la alerta de 24 h y escalar al grupo">
+      <bpmn:outgoing>Flow_P4_9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sendTask id="P4_t5" name="Transmitir el lote de contingencia">
+      <bpmn:incoming>Flow_P4_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_7</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:receiveTask id="P4_t6" name="Actualizar los sellos y vaciar la cola">
+      <bpmn:incoming>Flow_P4_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4_8</bpmn:outgoing>
+    </bpmn:receiveTask>
+    <bpmn:endEvent id="P4_e1" name="Cola vacía">
+      <bpmn:incoming>Flow_P4_8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_P4_0" sourceRef="P4_s1" targetRef="P4_t1" />
+    <bpmn:sequenceFlow id="Flow_P4_1" sourceRef="P4_t1" targetRef="P4_t2" />
+    <bpmn:sequenceFlow id="Flow_P4_2" sourceRef="P4_t2" targetRef="P4_t3" />
+    <bpmn:sequenceFlow id="Flow_P4_3" sourceRef="P4_t3" targetRef="P4_i1" />
+    <bpmn:sequenceFlow id="Flow_P4_4" sourceRef="P4_i1" targetRef="P4_g1" />
+    <bpmn:sequenceFlow id="Flow_P4_5" name="Sí" sourceRef="P4_g1" targetRef="P4_t5" />
+    <bpmn:sequenceFlow id="Flow_P4_6" name="No" sourceRef="P4_g1" targetRef="P4_i1" />
+    <bpmn:sequenceFlow id="Flow_P4_7" sourceRef="P4_t5" targetRef="P4_t6" />
+    <bpmn:sequenceFlow id="Flow_P4_8" sourceRef="P4_t6" targetRef="P4_e1" />
+    <bpmn:sequenceFlow id="Flow_P4_9" name="Seguimiento" sourceRef="P4_t4" targetRef="P4_i1" />
+  </bpmn:process>
+  <bpmn:process id="Proc_api" isExecutable="false">
+    <bpmn:sendTask id="P4_a1" name="Alertar: contingencia con más de 24 h">
+    </bpmn:sendTask>
+  </bpmn:process>
+  <bpmn:process id="Proc_dte" isExecutable="false">
+    <bpmn:serviceTask id="P4_d1" name="Enviar el evento y el lote de contingencia">
+    </bpmn:serviceTask>
+  </bpmn:process>
+  <bpmn:process id="Proc_hac" isExecutable="false">
+    <bpmn:serviceTask id="P4_h1" name="Recibir el lote y sellar cada DTE">
+    </bpmn:serviceTask>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Dia_P4" name="4 · Contingencia DTE">
+    <bpmndi:BPMNPlane id="Plane_P4" bpmnElement="Collab_P4">
+      <bpmndi:BPMNShape id="Part_rps_di" bpmnElement="Part_rps" isHorizontal="true"><dc:Bounds x="0" y="20" width="1635" height="420" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_caj_di" bpmnElement="Lane_rps_caj" isHorizontal="true"><dc:Bounds x="30" y="20" width="1605" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_sis_di" bpmnElement="Lane_rps_sis" isHorizontal="true"><dc:Bounds x="30" y="160" width="1605" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_rps_sup_di" bpmnElement="Lane_rps_sup" isHorizontal="true"><dc:Bounds x="30" y="300" width="1605" height="140" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Part_api_di" bpmnElement="Part_api" isHorizontal="true"><dc:Bounds x="0" y="470" width="1635" height="110" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Part_dte_di" bpmnElement="Part_dte" isHorizontal="true"><dc:Bounds x="0" y="610" width="1635" height="110" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Part_hac_di" bpmnElement="Part_hac" isHorizontal="true"><dc:Bounds x="0" y="750" width="1635" height="110" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_s1_di" bpmnElement="P4_s1"><dc:Bounds x="127" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_t1_di" bpmnElement="P4_t1"><dc:Bounds x="251" y="194" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_t2_di" bpmnElement="P4_t2"><dc:Bounds x="421" y="54" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_t3_di" bpmnElement="P4_t3"><dc:Bounds x="591" y="194" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_i1_di" bpmnElement="P4_i1"><dc:Bounds x="807" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_g1_di" bpmnElement="P4_g1" isMarkerVisible="true"><dc:Bounds x="970" y="205" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_t4_di" bpmnElement="P4_t4"><dc:Bounds x="931" y="334" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_t5_di" bpmnElement="P4_t5"><dc:Bounds x="1101" y="194" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_t6_di" bpmnElement="P4_t6"><dc:Bounds x="1271" y="194" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_e1_di" bpmnElement="P4_e1"><dc:Bounds x="1487" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_a1_di" bpmnElement="P4_a1"><dc:Bounds x="931" y="489" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_d1_di" bpmnElement="P4_d1"><dc:Bounds x="1101" y="629" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P4_h1_di" bpmnElement="P4_h1"><dc:Bounds x="1271" y="769" width="128" height="72" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_P4_0_di" bpmnElement="Flow_P4_0"><di:waypoint x="163" y="230" /><di:waypoint x="251" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_1_di" bpmnElement="Flow_P4_1"><di:waypoint x="379" y="230" /><di:waypoint x="400" y="230" /><di:waypoint x="400" y="90" /><di:waypoint x="421" y="90" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_2_di" bpmnElement="Flow_P4_2"><di:waypoint x="549" y="90" /><di:waypoint x="570" y="90" /><di:waypoint x="570" y="230" /><di:waypoint x="591" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_3_di" bpmnElement="Flow_P4_3"><di:waypoint x="719" y="230" /><di:waypoint x="807" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_4_di" bpmnElement="Flow_P4_4"><di:waypoint x="843" y="230" /><di:waypoint x="970" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_5_di" bpmnElement="Flow_P4_5"><di:waypoint x="1020" y="230" /><di:waypoint x="1101" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_6_di" bpmnElement="Flow_P4_6"><di:waypoint x="995" y="205" /><di:waypoint x="995" y="174" /><di:waypoint x="825" y="174" /><di:waypoint x="825" y="212" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_7_di" bpmnElement="Flow_P4_7"><di:waypoint x="1229" y="230" /><di:waypoint x="1271" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_8_di" bpmnElement="Flow_P4_8"><di:waypoint x="1399" y="230" /><di:waypoint x="1487" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_P4_9_di" bpmnElement="Flow_P4_9"><di:waypoint x="931" y="370" /><di:waypoint x="825" y="370" /><di:waypoint x="825" y="248" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_0_di" bpmnElement="Msg_0"><di:waypoint x="995" y="489" /><di:waypoint x="995" y="406" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_1_di" bpmnElement="Msg_1"><di:waypoint x="1165" y="266" /><di:waypoint x="1165" y="629" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_2_di" bpmnElement="Msg_2"><di:waypoint x="1165" y="701" /><di:waypoint x="1165" y="735" /><di:waypoint x="1335" y="735" /><di:waypoint x="1335" y="769" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Msg_3_di" bpmnElement="Msg_3"><di:waypoint x="1335" y="769" /><di:waypoint x="1335" y="266" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
